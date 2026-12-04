@@ -133,7 +133,7 @@ function ProductsContent() {
                 </span>
               )}
             </button>
-            <ThemeToggle />
+            <ThemeToggle variant="icon" />
           </div>
         </div>
       </nav>

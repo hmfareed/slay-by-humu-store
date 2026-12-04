@@ -436,7 +436,7 @@ export default function CheckoutPage() {
             <Link href="/products" className="hover:text-brand-accent transition-colors">Shop</Link>
             <Link href="/cart" className="hover:text-brand-accent transition-colors hidden md:block">Cart</Link>
             <Link href={token ? '/account' : '/login?redirect=/checkout'} className="hover:text-brand-accent transition-colors hidden md:block">Account</Link>
-            <ThemeToggle />
+            <ThemeToggle variant="icon" />
           </div>
         </div>
       </nav>

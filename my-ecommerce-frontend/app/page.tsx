@@ -197,6 +197,7 @@ export default function HomePage() {
                   </span>
                 )}
               </button>
+              <ThemeToggle variant="icon" />
             </div>
           </div>
 
