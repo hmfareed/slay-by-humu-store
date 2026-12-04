@@ -121,7 +121,7 @@ export default function CartPage() {
             <div className="space-y-4 mb-8">
               <AnimatePresence mode="popLayout">
                 {items.map((item, idx) => {
-                  const itemKey = item.product.itemKey || item.product._id;
+                  const itemKey = item.product._id;
 
                   return (
                     <motion.div
@@ -170,21 +170,6 @@ export default function CartPage() {
                             {typeof item.product.category === 'object' ? item.product.category.name : item.product.category}
                           </p>
 
-                          {/* Selected Variants */}
-                          {(item.product.selectedLength || item.product.selectedDensity) && (
-                            <div className="flex flex-wrap gap-1.5 mt-1.5">
-                              {item.product.selectedLength && (
-                                <span className="text-[10px] font-sans px-2 py-0.5 rounded-full bg-brand-accent/15 text-brand-accent font-semibold border border-brand-accent/20">
-                                  {item.product.selectedLength}
-                                </span>
-                              )}
-                              {item.product.selectedDensity && (
-                                <span className="text-[10px] font-sans px-2 py-0.5 rounded-full bg-brand-text/5 text-brand-muted font-medium">
-                                  {item.product.selectedDensity}
-                                </span>
-                              )}
-                            </div>
-                          )}
                         </div>
 
                         <div className="flex items-end justify-between mt-3">
