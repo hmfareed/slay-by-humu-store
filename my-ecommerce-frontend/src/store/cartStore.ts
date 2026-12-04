@@ -14,9 +14,6 @@ export interface CartProduct {
   images: string[];
   category?: string | { name: string; _id: string };
   description?: string;
-  selectedLength?: string;
-  selectedDensity?: string;
-  itemKey?: string;
 }
 
 export interface CartItem {
@@ -24,14 +21,11 @@ export interface CartItem {
   quantity: number;
 }
 
-const getItemKey = (p: CartProduct) =>
-  p.itemKey || (p.selectedLength ? `${p._id}-${p.selectedLength}-${p.selectedDensity || ''}` : p._id);
-
 interface CartStore {
   items: CartItem[];
   addItem: (product: CartProduct & { quantity?: number }) => Promise<void>;
-  removeItem: (itemKeyOrId: string) => Promise<void>;
-  updateQuantity: (itemKeyOrId: string, quantity: number) => Promise<void>;
+  removeItem: (productId: string) => Promise<void>;
+  updateQuantity: (productId: string, quantity: number) => Promise<void>;
   clearCart: () => void;
   getTotalItems: () => number;
   getTotalPrice: () => number;
@@ -45,18 +39,16 @@ export const useCartStore = create<CartStore>((set, get) => ({
 
   addItem: async (product) => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-    const itemKey = getItemKey(product);
-    const productWithKey: CartProduct = { ...product, itemKey };
     
     // Optimistic UI update
     set((state) => {
-      const existing = state.items.findIndex(item => getItemKey(item.product) === itemKey);
+      const existing = state.items.findIndex(item => item.product._id === product._id);
       if (existing !== -1) {
         const updated = [...state.items];
         updated[existing].quantity += (product.quantity || 1);
         return { items: updated };
       } else {
-        return { items: [...state.items, { product: productWithKey, quantity: product.quantity || 1 }] };
+        return { items: [...state.items, { product, quantity: product.quantity || 1 }] };
       }
     });
 
@@ -66,8 +58,6 @@ export const useCartStore = create<CartStore>((set, get) => ({
         await axios.post(`${API_BAR_URL}/cart`, {
           productId: product._id,
           quantity: product.quantity || 1,
-          selectedLength: product.selectedLength,
-          selectedDensity: product.selectedDensity,
         }, {
           headers: { Authorization: `Bearer ${token}` }
         });
@@ -77,24 +67,18 @@ export const useCartStore = create<CartStore>((set, get) => ({
     }
   },
 
-  removeItem: async (itemKeyOrId: string) => {
+  removeItem: async (productId: string) => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-
-    let targetProductId = itemKeyOrId;
-    const itemToRemove = get().items.find(item => getItemKey(item.product) === itemKeyOrId || item.product._id === itemKeyOrId);
-    if (itemToRemove) {
-      targetProductId = itemToRemove.product._id;
-    }
 
     // Optimistic UI update
     set((state) => ({
-      items: state.items.filter(item => getItemKey(item.product) !== itemKeyOrId && item.product._id !== itemKeyOrId)
+      items: state.items.filter(item => item.product._id !== productId)
     }));
 
     // Sync with backend if logged in
     if (token) {
       try {
-        await axios.delete(`${API_BAR_URL}/cart/${targetProductId}`, {
+        await axios.delete(`${API_BAR_URL}/cart/${productId}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
       } catch (error) {
@@ -103,20 +87,18 @@ export const useCartStore = create<CartStore>((set, get) => ({
     }
   },
 
-  updateQuantity: async (itemKeyOrId: string, quantity: number) => {
+  updateQuantity: async (productId: string, quantity: number) => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
 
     if (quantity <= 0) {
-      await get().removeItem(itemKeyOrId);
+      await get().removeItem(productId);
       return;
     }
 
-    let targetProductId = itemKeyOrId;
     // Optimistic UI update
     set((state) => {
-      const existing = state.items.findIndex(item => getItemKey(item.product) === itemKeyOrId || item.product._id === itemKeyOrId);
+      const existing = state.items.findIndex(item => item.product._id === productId);
       if (existing !== -1) {
-        targetProductId = state.items[existing].product._id;
         const updated = [...state.items];
         updated[existing].quantity = quantity;
         return { items: updated };
@@ -127,7 +109,7 @@ export const useCartStore = create<CartStore>((set, get) => ({
     // Sync with backend if logged in
     if (token) {
       try {
-        await axios.put(`${API_BAR_URL}/cart/${targetProductId}`, {
+        await axios.put(`${API_BAR_URL}/cart/${productId}`, {
           quantity
         }, {
           headers: { Authorization: `Bearer ${token}` }

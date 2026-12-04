@@ -78,7 +78,7 @@ export default function SlideOutCart() {
           ) : (
             <div className="space-y-8">
               {items.map((item) => {
-                const itemKey = item.product.itemKey || item.product._id;
+                const itemKey = item.product._id;
                 return (
                   <div 
                     key={itemKey}
@@ -108,21 +108,6 @@ export default function SlideOutCart() {
                       </div>
                       <p className="text-brand-muted text-xs font-sans uppercase tracking-widest mb-1.5">{typeof item.product.category === 'object' ? item.product.category.name : item.product.category}</p>
                       
-                      {/* Selected Variants */}
-                      {(item.product.selectedLength || item.product.selectedDensity) && (
-                        <div className="flex flex-wrap gap-1.5 mb-2">
-                          {item.product.selectedLength && (
-                            <span className="text-[10px] font-sans px-2 py-0.5 rounded-full bg-brand-accent/15 text-brand-accent font-semibold border border-brand-accent/20">
-                              {item.product.selectedLength}
-                            </span>
-                          )}
-                          {item.product.selectedDensity && (
-                            <span className="text-[10px] font-sans px-2 py-0.5 rounded-full bg-brand-text/5 text-brand-muted font-medium">
-                              {item.product.selectedDensity}
-                            </span>
-                          )}
-                        </div>
-                      )}
 
                       <div className="flex justify-between items-end mt-2">
                         <div className="flex items-center gap-3 border border-brand-text/10 rounded-full px-2 py-1">
