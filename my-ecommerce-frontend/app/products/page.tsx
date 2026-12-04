@@ -9,6 +9,7 @@ import QuickViewModal from '@/components/QuickViewModal';
 import { useCartStore } from '@/src/store/cartStore';
 import { API_URL } from '@/src/lib/api';
 import { getOptimizedImageUrl } from '@/src/lib/images';
+import PriceDisplay from '@/components/PriceDisplay';
 import { useCartBump, triggerFlyToCart } from '@/components/CartFlyAnimation';
 
 import { Suspense } from 'react';
@@ -18,6 +19,7 @@ interface Product {
   name: string;
   description: string;
   price: number;
+  salePrice?: number | null;
   category: string;
   stock: number;
   images: string[];
@@ -312,9 +314,12 @@ function ProductsContent() {
                           <h2 className="text-base md:text-lg font-serif tracking-tight text-brand-text mb-1 group-hover:text-brand-accent transition-colors truncate">
                             {product.name}
                           </h2>
-                          <span className="text-brand-accent font-semibold tracking-tight text-sm">
-                            ₵{product.price.toFixed(2)}
-                          </span>
+                          <PriceDisplay
+                            price={product.price}
+                            salePrice={product.salePrice}
+                            size="sm"
+                            priceClassName="text-brand-accent font-semibold tracking-tight text-sm"
+                          />
                         </div>
                         {/* Mobile Quick-Add Button / Sold Out Indicator */}
                         {isSoldOut ? (

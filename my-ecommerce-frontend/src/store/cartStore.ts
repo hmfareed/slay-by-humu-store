@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import axios from 'axios';
 import { API_URL } from '@/src/lib/api';
+import { getEffectivePrice } from '@/src/lib/pricing';
 
 const API_BAR_URL = API_URL;
 
@@ -9,6 +10,7 @@ export interface CartProduct {
   _id: string;
   name: string;
   price: number;
+  salePrice?: number | null;
   images: string[];
   category?: string | { name: string; _id: string };
   description?: string;
@@ -143,6 +145,6 @@ export const useCartStore = create<CartStore>((set, get) => ({
   },
 
   getTotalPrice: () => {
-    return get().items.reduce((total, item) => total + item.product.price * item.quantity, 0);
+    return get().items.reduce((total, item) => total + getEffectivePrice(item.product) * item.quantity, 0);
   }
 }));

@@ -1,12 +1,22 @@
 const Product = require('../models/Product');
 const cloudinary = require('../config/cloudinary');
 const multer = require('multer');
+const {
+  EFFECTIVE_PRICE_EXPR,
+  parsePriceInput,
+  assertValidPricing,
+} = require('../utils/pricing');
 
 const upload = multer({ dest: 'uploads/' });
 
 // Create Product with Image Upload
 const createProduct = async (req, res) => {
   try {
+    // Validate pricing before uploading any images
+    const price = parsePriceInput(req.body.price, 'Regular price');
+    const salePrice = parsePriceInput(req.body.salePrice, 'Sale price') ?? null;
+    assertValidPricing(price, salePrice);
+
     let imageUrls = [];
 
     if (req.files && req.files.length > 0) {
@@ -16,7 +26,7 @@ const createProduct = async (req, res) => {
       }
     }
 
-    const productData = { ...req.body };
+    const productData = { ...req.body, price, salePrice };
     if (productData.isSoldOut !== undefined) {
       productData.isSoldOut = productData.isSoldOut === true || productData.isSoldOut === 'true';
     }
@@ -28,11 +38,11 @@ const createProduct = async (req, res) => {
 
     res.status(201).json(product);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(error.status || (error.name === 'ValidationError' ? 400 : 500)).json({ message: error.message });
   }
 };
 
-// Get all products (same as before)
+// Get all products
 const getProducts = async (req, res) => {
   try {
     const { category, search, limit, minPrice, maxPrice, sort } = req.query;
@@ -46,23 +56,34 @@ const getProducts = async (req, res) => {
       ];
     }
     
-    if (minPrice || maxPrice) {
-      query.price = {};
-      if (minPrice) query.price.$gte = Number(minPrice);
-      if (maxPrice) query.price.$lte = Number(maxPrice);
-    }
+    // Price filters and sorting use the price customers actually pay
+    // (the sale price when one is active), so this runs as an aggregation.
+    const effectivePriceRange = {};
+    const min = Number(minPrice);
+    const max = Number(maxPrice);
+    if (minPrice && Number.isFinite(min)) effectivePriceRange.$gte = min;
+    if (maxPrice && Number.isFinite(max)) effectivePriceRange.$lte = max;
 
     let sortOptions = { createdAt: -1 };
-    if (sort === 'price_asc') sortOptions = { price: 1 };
-    if (sort === 'price_desc') sortOptions = { price: -1 };
+    if (sort === 'price_asc') sortOptions = { effectivePrice: 1, createdAt: -1 };
+    if (sort === 'price_desc') sortOptions = { effectivePrice: -1, createdAt: -1 };
     if (sort === 'newest') sortOptions = { createdAt: -1 };
 
-    let productsQuery = Product.find(query).sort(sortOptions);
-    if (limit) {
-      productsQuery = productsQuery.limit(parseInt(limit));
+    const pipeline = [
+      { $match: query },
+      { $addFields: { effectivePrice: EFFECTIVE_PRICE_EXPR } },
+    ];
+    if (Object.keys(effectivePriceRange).length > 0) {
+      pipeline.push({ $match: { effectivePrice: effectivePriceRange } });
     }
-    
-    const products = await productsQuery;
+    pipeline.push({ $sort: sortOptions });
+    const parsedLimit = parseInt(limit, 10);
+    if (Number.isInteger(parsedLimit) && parsedLimit > 0) {
+      pipeline.push({ $limit: parsedLimit });
+    }
+    pipeline.push({ $project: { effectivePrice: 0 } });
+
+    const products = await Product.aggregate(pipeline);
     res.json(products);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -84,6 +105,30 @@ const updateProduct = async (req, res) => {
   try {
     const { id } = req.params;
     const updates = { ...req.body };
+
+    // Validate the price/sale price pair the product will end up with,
+    // falling back to stored values for whichever field wasn't submitted.
+    const price = parsePriceInput(updates.price, 'Regular price');
+    const salePrice = parsePriceInput(updates.salePrice, 'Sale price');
+    delete updates.price;
+    delete updates.salePrice;
+    if (price !== undefined || salePrice !== undefined) {
+      const existing = await Product.findById(id).select('price salePrice');
+      if (!existing) return res.status(404).json({ message: 'Product not found' });
+      const finalPrice = price === undefined ? existing.price : price;
+      const finalSalePrice = salePrice === undefined ? existing.salePrice : salePrice;
+      if (price === null) {
+        return res.status(400).json({ message: 'Regular price is required' });
+      }
+      if (price !== undefined && salePrice === undefined && finalSalePrice != null && finalSalePrice >= finalPrice) {
+        return res.status(400).json({
+          message: 'The regular price must stay above the current sale price. Lower or remove the sale price first.'
+        });
+      }
+      assertValidPricing(finalPrice, finalSalePrice);
+      if (price !== undefined) updates.price = price;
+      if (salePrice !== undefined) updates.salePrice = salePrice;
+    }
     
     if (updates.isSoldOut !== undefined) {
       updates.isSoldOut = updates.isSoldOut === true || updates.isSoldOut === 'true';
@@ -102,7 +147,7 @@ const updateProduct = async (req, res) => {
     if (!product) return res.status(404).json({ message: 'Product not found' });
     res.json(product);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(error.status || 500).json({ message: error.message });
   }
 };
 

@@ -10,6 +10,7 @@ import { useNotification } from '@/src/context/NotificationContext';
 import { useAuth } from '@/src/context/AuthContext';
 import { API_URL } from '@/src/lib/api';
 import { getOptimizedImageUrl } from '@/src/lib/images';
+import PriceDisplay from '@/components/PriceDisplay';
 import { saveGuestOrder } from '@/src/lib/guestOrders';
 
 export default function CheckoutPage() {
@@ -659,7 +660,15 @@ export default function CheckoutPage() {
                         <span className="text-brand-accent font-medium">× {item.quantity}</span>
                       </span>
                     </div>
-                    <span className="text-lg">₵{(item.product.price * item.quantity).toFixed(2)}</span>
+                    <PriceDisplay
+                      price={item.product.price}
+                      salePrice={item.product.salePrice}
+                      quantity={item.quantity}
+                      size="sm"
+                      showBadge={false}
+                      className="justify-end"
+                      priceClassName="text-lg"
+                    />
                   </div>
                 ))}
               </div>

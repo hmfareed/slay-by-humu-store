@@ -8,6 +8,7 @@ import { useWishlistStore } from '@/src/store/wishlistStore';
 import { useCartStore } from '@/src/store/cartStore';
 import { useNotification } from '@/src/context/NotificationContext';
 import { getOptimizedImageUrl } from '@/src/lib/images';
+import PriceDisplay from '@/components/PriceDisplay';
 import { triggerFlyToCart } from '@/components/CartFlyAnimation';
 
 export default function WishlistPage() {
@@ -145,7 +146,13 @@ export default function WishlistPage() {
                     <h3 className="font-medium text-sm tracking-tight text-brand-text truncate mb-1">
                       {product.name}
                     </h3>
-                    <p className="text-brand-accent font-semibold text-sm">₵{product.price.toFixed(2)}</p>
+                    <PriceDisplay
+                      price={product.price}
+                      salePrice={product.salePrice}
+                      size="sm"
+                      className="justify-center"
+                      priceClassName="text-brand-accent font-semibold text-sm"
+                    />
                   </div>
                 </motion.div>
               ))}

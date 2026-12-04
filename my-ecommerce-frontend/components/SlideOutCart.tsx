@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useNotification } from '@/src/context/NotificationContext';
 import { getOptimizedImageUrl } from '@/src/lib/images';
+import PriceDisplay from '@/components/PriceDisplay';
 
 export default function SlideOutCart() {
   const items = useCartStore((state) => state.items);
@@ -141,7 +142,15 @@ export default function SlideOutCart() {
                             <Plus size={14} />
                           </button>
                         </div>
-                        <p className="text-base font-semibold text-brand-text tracking-tight">₵{(item.product.price * item.quantity).toFixed(2)}</p>
+                        <PriceDisplay
+                          price={item.product.price}
+                          salePrice={item.product.salePrice}
+                          quantity={item.quantity}
+                          size="sm"
+                          showBadge={false}
+                          className="justify-end"
+                          priceClassName="text-base font-semibold text-brand-text tracking-tight"
+                        />
                       </div>
                     </div>
                   </div>

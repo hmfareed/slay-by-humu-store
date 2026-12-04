@@ -8,6 +8,7 @@ interface WishlistProduct {
   _id: string;
   name: string;
   price: number;
+  salePrice?: number | null;
   images: string[];
   category?: string;
   description?: string;

@@ -5,11 +5,13 @@ import Link from 'next/link';
 import { ArrowLeft, Clock, ShoppingBag } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/src/context/AuthContext';
+import PriceDisplay from '@/components/PriceDisplay';
 
 interface RecentProduct {
   _id: string;
   name: string;
   price: number;
+  salePrice?: number | null;
   image: string;
   category: string;
 }
@@ -93,7 +95,12 @@ export default function RecentlyViewedPage() {
                   <div className="p-4">
                     <p className="text-xs text-brand-muted uppercase tracking-widest mb-1 truncate">{product.category}</p>
                     <h3 className="text-sm font-bold font-sans text-brand-text truncate mb-1">{product.name}</h3>
-                    <p className="text-sm font-bold text-brand-accent">₵{product.price.toLocaleString()}</p>
+                    <PriceDisplay
+                      price={product.price}
+                      salePrice={product.salePrice}
+                      size="sm"
+                      priceClassName="text-sm font-bold text-brand-accent"
+                    />
                   </div>
                 </Link>
               </motion.div>

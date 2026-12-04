@@ -15,6 +15,8 @@ import ProductReviews from '@/components/ProductReviews';
 import { useNotification } from '@/src/context/NotificationContext';
 import { API_URL } from '@/src/lib/api';
 import { getOptimizedImageUrl } from '@/src/lib/images';
+import PriceDisplay from '@/components/PriceDisplay';
+import { isOnSale } from '@/src/lib/pricing';
 import { useCartBump, triggerFlyToCart } from '@/components/CartFlyAnimation';
 
 interface Product {
@@ -22,6 +24,7 @@ interface Product {
   name: string;
   description: string;
   price: number;
+  salePrice?: number | null;
   category: string | { name: string; _id: string };
   images: string[];
   stock?: number;
@@ -72,7 +75,10 @@ export default function ProductDetailPage() {
 
   const activeLengthObj = HAIR_LENGTHS.find((l) => l.length === selectedLength) || HAIR_LENGTHS[0];
   const activeDensityObj = HAIR_DENSITIES.find((d) => d.density === selectedDensity) || HAIR_DENSITIES[0];
-  const currentPrice = (product?.price || 0) + activeLengthObj.priceDelta + activeDensityObj.priceDelta;
+  const optionsDelta = activeLengthObj.priceDelta + activeDensityObj.priceDelta;
+  const regularPrice = (product?.price || 0) + optionsDelta;
+  const salePriceWithOptions = product && isOnSale(product) ? product.salePrice + optionsDelta : null;
+  const currentPrice = salePriceWithOptions ?? regularPrice;
   const isSoldOut = Boolean(product?.isSoldOut || (product?.stock !== undefined && product.stock <= 0));
 
   useEffect(() => {
@@ -91,6 +97,7 @@ export default function ProductDetailPage() {
             _id: data._id,
             name: data.name,
             price: data.price,
+            salePrice: data.salePrice ?? null,
             image: data.images?.[0] || '',
             category: typeof data.category === 'object' ? data.category.name : data.category
           };
@@ -169,7 +176,8 @@ export default function ProductDetailPage() {
 
     const itemToAdd = {
       ...product,
-      price: currentPrice,
+      price: regularPrice,
+      salePrice: salePriceWithOptions,
       selectedLength: activeLengthObj.length,
       selectedDensity: activeDensityObj.density,
       itemKey: `${product._id}-${activeLengthObj.length}-${activeDensityObj.density}`,
@@ -330,7 +338,12 @@ export default function ProductDetailPage() {
           </h1>
           
           <div className="text-3xl font-sans font-light tracking-tight mb-8 flex flex-wrap items-baseline gap-3">
-            <span className="text-brand-text font-medium">₵{currentPrice.toFixed(2)}</span>
+            <PriceDisplay
+              price={regularPrice}
+              salePrice={salePriceWithOptions}
+              size="xl"
+              priceClassName="text-brand-text font-medium"
+            />
             {isSoldOut && (
               <span className="text-xs font-sans font-bold uppercase tracking-widest text-rose-500 bg-rose-500/10 px-3 py-1 rounded-full border border-rose-500/20">
                 Currently Unavailable

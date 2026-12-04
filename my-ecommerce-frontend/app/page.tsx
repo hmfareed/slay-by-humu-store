@@ -12,6 +12,7 @@ import QuickViewModal from '@/components/QuickViewModal';
 import Footer from '@/components/Footer';
 import HomePageSkeleton from '@/components/HomePageSkeleton';
 import { getOptimizedImageUrl } from '@/src/lib/images';
+import PriceDisplay from '@/components/PriceDisplay';
 import { useCartBump, triggerFlyToCart } from '@/components/CartFlyAnimation';
 
 interface Product {
@@ -19,6 +20,7 @@ interface Product {
   name: string;
   description: string;
   price: number;
+  salePrice?: number | null;
   category: string | { name: string; _id: string };
   images: string[];
   stock?: number;
@@ -263,9 +265,13 @@ export default function HomePage() {
                   {currentHeroProduct.name}
                 </h2>
                 <div className="flex items-center gap-6">
-                  <span className="text-white/90 text-2xl font-sans font-light">
-                    ₵{currentHeroProduct.price.toFixed(2)}
-                  </span>
+                  <PriceDisplay
+                    price={currentHeroProduct.price}
+                    salePrice={currentHeroProduct.salePrice}
+                    size="lg"
+                    priceClassName="text-white/90 text-2xl font-sans font-light"
+                    originalClassName="text-white/60"
+                  />
                   <Link
                     href={`/products/${currentHeroProduct._id}`}
                     className="inline-flex items-center gap-2 bg-white text-black font-sans text-xs font-semibold uppercase tracking-[0.15em] px-8 py-3.5 rounded-full hover:bg-brand-accent hover:text-white transition-all duration-300"
@@ -454,9 +460,12 @@ export default function HomePage() {
                           <h3 className="font-medium text-sm md:text-base tracking-tight text-brand-text group-hover:text-brand-accent transition-colors mb-1 truncate">
                             {product.name}
                           </h3>
-                          <p className="text-brand-accent font-semibold text-sm">
-                            ₵{product.price.toFixed(2)}
-                          </p>
+                          <PriceDisplay
+                            price={product.price}
+                            salePrice={product.salePrice}
+                            size="sm"
+                            priceClassName="text-brand-accent font-semibold text-sm"
+                          />
                         </div>
                         {/* Mobile Quick-Add Button / Sold Out Indicator */}
                         {isSoldOut ? (

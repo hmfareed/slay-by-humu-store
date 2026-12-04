@@ -5,12 +5,15 @@ import { API_URL } from '@/src/lib/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Search, Edit2, Trash2, X, Image as ImageIcon, AlertTriangle, CheckCircle2, AlertCircle, RefreshCw, UploadCloud, Check, Ban } from 'lucide-react';
 import ProductThumbnail from '@/components/admin/ProductThumbnail';
+import PriceDisplay from '@/components/PriceDisplay';
+import { isOnSale } from '@/src/lib/pricing';
 
 interface Product {
   _id: string;
   name: string;
   description: string;
   price: number;
+  salePrice?: number | null;
   category: string;
   stock: number;
   images: string[];
@@ -23,6 +26,22 @@ interface Product {
 }
 
 const STORE_CATEGORIES = ['Straight', 'Curly', 'Wavy', 'Short', 'Long'];
+
+const formatAdminPrice = (amount: number) =>
+  `₵${amount.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+
+// Returns an error message for the regular/sale price pair, or null if valid.
+// An empty sale price means "no sale".
+const getPricingError = (price: string, salePrice: string): string | null => {
+  if (salePrice.trim() === '') return null;
+  const sale = Number(salePrice);
+  const regular = Number(price);
+  if (!Number.isFinite(sale) || sale <= 0) return 'Sale price must be greater than 0.';
+  if (price.trim() !== '' && Number.isFinite(regular) && sale >= regular) {
+    return 'Sale price must be lower than the regular price.';
+  }
+  return null;
+};
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -43,6 +62,7 @@ export default function AdminProductsPage() {
     name: '',
     description: '',
     price: '',
+    salePrice: '',
     category: STORE_CATEGORIES[0],
     stock: '',
     brand: 'SlayByHumu',
@@ -75,6 +95,7 @@ export default function AdminProductsPage() {
       name: '',
       description: '',
       price: '',
+      salePrice: '',
       category: STORE_CATEGORIES[0],
       stock: '',
       brand: 'SlayByHumu',
@@ -177,6 +198,11 @@ export default function AdminProductsPage() {
       setMessage('Please select a product image.');
       return;
     }
+    const pricingError = getPricingError(formData.price, formData.salePrice);
+    if (pricingError) {
+      setMessage(pricingError);
+      return;
+    }
 
     setUploading(true);
     setMessage('');
@@ -186,6 +212,8 @@ export default function AdminProductsPage() {
     data.append('name', formData.name);
     data.append('description', formData.description);
     data.append('price', formData.price);
+    // Always sent: an empty value clears any existing sale price
+    data.append('salePrice', formData.salePrice.trim());
     data.append('category', formData.category);
     data.append('stock', formData.stock);
     data.append('brand', formData.brand);
@@ -238,6 +266,7 @@ export default function AdminProductsPage() {
       name: product.name,
       description: product.description,
       price: product.price.toString(),
+      salePrice: product.salePrice != null ? product.salePrice.toString() : '',
       category: typeof product.category === 'object' ? (product.category as any).name : product.category,
       stock: product.stock.toString(),
       brand: 'SlayByHumu',
@@ -273,6 +302,10 @@ export default function AdminProductsPage() {
       setIsDeletingProduct(false);
     }
   };
+
+  const salePriceError = getPricingError(formData.price, formData.salePrice);
+  const showSalePreview = !salePriceError && formData.salePrice.trim() !== ''
+    && isOnSale({ price: Number(formData.price), salePrice: Number(formData.salePrice) });
 
   const filteredProducts = products.filter(p => {
     const matchesSearch = p.name.toLowerCase().includes(search.toLowerCase()) || 
@@ -383,9 +416,14 @@ export default function AdminProductsPage() {
                   <h3 className="font-semibold text-zinc-900 dark:text-white truncate text-sm">{product.name}</h3>
                   <p className="text-xs text-zinc-500 mt-0.5">{product.category || 'Uncategorized'}</p>
                   <div className="flex flex-wrap items-center gap-2 mt-2">
-                    <span className="font-mono font-bold text-zinc-900 dark:text-white tabular-nums text-sm">
-                      ₵{Number(product.price).toLocaleString()}
-                    </span>
+                    <PriceDisplay
+                      price={Number(product.price)}
+                      salePrice={product.salePrice}
+                      size="xs"
+                      format={formatAdminPrice}
+                      priceClassName="font-mono font-bold text-zinc-900 dark:text-white tabular-nums text-sm"
+                      originalClassName="font-mono text-zinc-400 tabular-nums"
+                    />
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider font-mono tabular-nums ${
                       product.stock > 10 ? 'text-emerald-500 bg-emerald-500/10 border border-emerald-500/20' : 
                       product.stock > 0 ? 'text-amber-500 bg-amber-500/10 border border-amber-500/20' : 
@@ -516,8 +554,16 @@ export default function AdminProductsPage() {
                     <td className="px-6 py-4 text-xs font-medium text-zinc-600 dark:text-zinc-400">
                       {typeof product.category === 'object' ? (product.category as any).name : (product.category || 'Standard')}
                     </td>
-                    <td className="px-6 py-4 font-mono font-semibold text-zinc-900 dark:text-white tabular-nums">
-                      ₵{Number(product.price).toLocaleString()}
+                    <td className="px-6 py-4">
+                      <PriceDisplay
+                        price={Number(product.price)}
+                        salePrice={product.salePrice}
+                        size="sm"
+                        format={formatAdminPrice}
+                        className="flex-nowrap"
+                        priceClassName="font-mono font-semibold text-zinc-900 dark:text-white tabular-nums"
+                        originalClassName="font-mono text-zinc-400 tabular-nums"
+                      />
                     </td>
                     <td className="px-6 py-4">
                       <span className={`px-2.5 py-1 rounded-full text-xs font-medium border font-mono tabular-nums ${
@@ -647,15 +693,87 @@ export default function AdminProductsPage() {
                       className="w-full px-4 py-2.5 bg-zinc-50/80 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40 focus:border-[#C5A059]/60 text-zinc-900 dark:text-white" 
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold uppercase tracking-wider mb-2 text-zinc-700 dark:text-zinc-300">Price (₵)</label>
-                    <input 
-                      name="price" 
-                      type="number" 
-                      value={formData.price} 
+                  {/* Pricing: regular price + optional sale price */}
+                  <div className="md:col-span-2 p-4 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/60 dark:bg-zinc-900/40">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label htmlFor="product-price" className="block text-xs font-semibold uppercase tracking-wider mb-2 text-zinc-700 dark:text-zinc-300">Regular Price (₵)</label>
+                        <input 
+                          id="product-price"
+                          name="price" 
+                          type="number" 
+                          min="0.01"
+                          step="0.01"
+                          value={formData.price} 
+                          onChange={handleInputChange} 
+                          required 
+                          className="w-full px-4 py-2.5 font-mono tabular-nums bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40 focus:border-[#C5A059]/60 text-zinc-900 dark:text-white" 
+                        />
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <label htmlFor="product-sale-price" className="block text-xs font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                            Sale Price (₵) <span className="text-zinc-400 font-normal lowercase">(optional)</span>
+                          </label>
+                          {formData.salePrice !== '' && (
+                            <button
+                              type="button"
+                              onClick={() => setFormData(prev => ({ ...prev, salePrice: '' }))}
+                              className="text-[11px] font-semibold text-zinc-500 hover:text-rose-600 transition-colors"
+                            >
+                              Remove sale
+                            </button>
+                          )}
+                        </div>
+                        <input 
+                          id="product-sale-price"
+                          name="salePrice" 
+                          type="number" 
+                          min="0.01"
+                          step="0.01"
+                          value={formData.salePrice} 
+                          onChange={handleInputChange} 
+                          placeholder="No discount"
+                          aria-invalid={Boolean(salePriceError)}
+                          aria-describedby="product-sale-price-help"
+                          className={`w-full px-4 py-2.5 font-mono tabular-nums bg-white dark:bg-zinc-900/80 border rounded-xl focus:outline-none focus:ring-2 text-zinc-900 dark:text-white ${
+                            salePriceError
+                              ? 'border-rose-400 dark:border-rose-700 focus:ring-rose-500/30'
+                              : 'border-zinc-200 dark:border-zinc-800 focus:ring-[#C5A059]/40 focus:border-[#C5A059]/60'
+                          }`} 
+                        />
+                      </div>
+                    </div>
+                    <div id="product-sale-price-help" className="mt-3 text-xs" aria-live="polite">
+                      {salePriceError ? (
+                        <p className="text-rose-600 dark:text-rose-400 font-medium">{salePriceError}</p>
+                      ) : showSalePreview ? (
+                        <p className="flex flex-wrap items-center gap-2 text-zinc-500 dark:text-zinc-400">
+                          <span>Storefront preview:</span>
+                          <PriceDisplay
+                            price={Number(formData.price)}
+                            salePrice={Number(formData.salePrice)}
+                            size="sm"
+                            priceClassName="font-semibold text-[#C5A059]"
+                            originalClassName="text-zinc-400"
+                          />
+                        </p>
+                      ) : (
+                        <p className="text-zinc-500 dark:text-zinc-400">
+                          Leave sale price empty to sell at the regular price. A sale price must be lower than the regular price.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-semibold uppercase tracking-wider mb-2 text-zinc-700 dark:text-zinc-300">Description</label>
+                    <textarea 
+                      name="description" 
+                      value={formData.description} 
                       onChange={handleInputChange} 
                       required 
-                      className="w-full px-4 py-2.5 font-mono tabular-nums bg-zinc-50/80 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40 focus:border-[#C5A059]/60 text-zinc-900 dark:text-white" 
+                      rows={3} 
+                      className="w-full px-4 py-2.5 bg-zinc-50/80 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40 focus:border-[#C5A059]/60 text-zinc-900 dark:text-white resize-none" 
                     />
                   </div>
                   <div>
@@ -667,17 +785,6 @@ export default function AdminProductsPage() {
                       onChange={handleInputChange} 
                       required 
                       className="w-full px-4 py-2.5 font-mono tabular-nums bg-zinc-50/80 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40 focus:border-[#C5A059]/60 text-zinc-900 dark:text-white" 
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="block text-xs font-semibold uppercase tracking-wider mb-2 text-zinc-700 dark:text-zinc-300">Description</label>
-                    <textarea 
-                      name="description" 
-                      value={formData.description} 
-                      onChange={handleInputChange} 
-                      required 
-                      rows={3} 
-                      className="w-full px-4 py-2.5 bg-zinc-50/80 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40 focus:border-[#C5A059]/60 text-zinc-900 dark:text-white resize-none" 
                     />
                   </div>
                   <div>
@@ -733,7 +840,7 @@ export default function AdminProductsPage() {
                       className="w-full px-4 py-2.5 bg-zinc-50/80 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40 text-zinc-900 dark:text-white" 
                     />
                   </div>
-                  <div>
+                  <div className="md:col-span-2">
                     <label className="block text-xs font-semibold uppercase tracking-wider mb-2 text-zinc-700 dark:text-zinc-300">Image Badge <span className="text-zinc-400 font-normal lowercase">(optional)</span></label>
                     <input 
                       name="badge" 
@@ -827,7 +934,7 @@ export default function AdminProductsPage() {
                 <button 
                   type="submit" 
                   form="addProductForm" 
-                  disabled={uploading} 
+                  disabled={uploading || Boolean(salePriceError)} 
                   className="px-6 py-2.5 rounded-xl font-semibold text-xs uppercase tracking-wider bg-[#C5A059] hover:bg-[#b08d4b] text-white active:scale-[0.98] transition-all disabled:opacity-50 flex items-center shadow-sm"
                 >
                   {uploading ? (

@@ -8,6 +8,7 @@ import { ArrowLeft, Minus, Plus, Trash2, ShoppingBag, ArrowRight } from 'lucide-
 import { useNotification } from '@/src/context/NotificationContext';
 import { API_URL } from '@/src/lib/api';
 import { getOptimizedImageUrl } from '@/src/lib/images';
+import PriceDisplay from '@/components/PriceDisplay';
 
 export default function CartPage() {
   const items = useCartStore((s) => s.items);
@@ -213,9 +214,15 @@ export default function CartPage() {
                           </div>
 
                           {/* Price */}
-                          <p className="font-sans font-semibold text-base text-brand-text">
-                            ₵{(item.product.price * item.quantity).toFixed(2)}
-                          </p>
+                          <PriceDisplay
+                            price={item.product.price}
+                            salePrice={item.product.salePrice}
+                            quantity={item.quantity}
+                            size="sm"
+                            showBadge={false}
+                            className="justify-end"
+                            priceClassName="font-sans font-semibold text-base text-brand-text"
+                          />
                         </div>
                       </div>
                     </motion.div>

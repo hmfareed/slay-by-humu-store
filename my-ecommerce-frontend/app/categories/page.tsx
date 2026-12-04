@@ -8,6 +8,7 @@ import { useWishlistStore } from '@/src/store/wishlistStore';
 import { useNotification } from '@/src/context/NotificationContext';
 import { API_URL } from '@/src/lib/api';
 import { getOptimizedImageUrl } from '@/src/lib/images';
+import PriceDisplay from '@/components/PriceDisplay';
 import { triggerFlyToCart } from '@/components/CartFlyAnimation';
 
 interface Product {
@@ -15,6 +16,7 @@ interface Product {
   name: string;
   description: string;
   price: number;
+  salePrice?: number | null;
   category: string;
   images: string[];
 }
@@ -282,7 +284,13 @@ export default function CategoriesPage() {
                     <h3 className="font-medium text-sm tracking-tight text-brand-text truncate mb-1">
                       {product.name}
                     </h3>
-                    <p className="text-brand-accent font-semibold text-sm">₵{product.price.toFixed(2)}</p>
+                    <PriceDisplay
+                      price={product.price}
+                      salePrice={product.salePrice}
+                      size="sm"
+                      className="justify-center"
+                      priceClassName="text-brand-accent font-semibold text-sm"
+                    />
                   </div>
                 </div>
               ))}
