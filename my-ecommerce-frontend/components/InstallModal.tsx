@@ -46,7 +46,7 @@ export default function InstallModal() {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 15 }}
             transition={{ duration: 0.25, ease: 'easeOut' }}
-            className="relative w-full max-w-md bg-[#141418] border border-brand-accent/20 rounded-3xl p-6 md:p-8 shadow-2xl overflow-hidden text-brand-text"
+            className="relative w-full max-w-md bg-white dark:bg-[#141418] border border-brand-accent/20 rounded-3xl p-6 md:p-8 shadow-2xl overflow-hidden text-brand-text"
           >
           {/* Subtle Ambient Glow */}
           <div className="absolute top-0 right-0 w-48 h-48 bg-brand-accent/10 rounded-full blur-3xl pointer-events-none" />

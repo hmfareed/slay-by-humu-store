@@ -212,7 +212,7 @@ export default function ProductDetailPage() {
                 </span>
               )}
             </button>
-            <ThemeToggle />
+            <ThemeToggle variant="icon" />
           </div>
         </div>
       </nav>

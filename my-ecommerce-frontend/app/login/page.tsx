@@ -129,7 +129,7 @@ export default function LoginPage() {
           <div className="flex gap-6 md:gap-10 text-[15px] font-sans font-medium items-center">
             <Link href="/" className="hover:text-brand-accent transition-colors hidden md:block">Home</Link>
             <Link href="/products" className="hover:text-brand-accent transition-colors">Shop</Link>
-            <ThemeToggle />
+            <ThemeToggle variant="icon" />
           </div>
         </div>
       </nav>

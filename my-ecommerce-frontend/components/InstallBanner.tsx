@@ -25,7 +25,7 @@ export default function InstallBanner() {
           exit={{ opacity: 0, y: 20, scale: 0.95 }}
           transition={{ duration: 0.3, ease: 'easeOut' }}
           aria-label="Install web application"
-          className="fixed bottom-20 md:bottom-6 left-4 right-4 md:left-auto md:right-6 md:w-96 z-[140] bg-[#141418]/95 backdrop-blur-md border border-brand-accent/30 rounded-2xl p-3.5 shadow-2xl flex items-center justify-between gap-3 text-brand-text"
+          className="fixed bottom-20 md:bottom-6 left-4 right-4 md:left-auto md:right-6 md:w-96 z-[140] bg-white/95 dark:bg-[#141418]/95 backdrop-blur-md border border-brand-accent/30 rounded-2xl p-3.5 shadow-2xl flex items-center justify-between gap-3 text-brand-text"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="relative w-10 h-10 rounded-xl overflow-hidden border border-brand-accent/30 flex-shrink-0 bg-[#0f0f11]">
