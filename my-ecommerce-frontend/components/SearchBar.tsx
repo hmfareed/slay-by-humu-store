@@ -6,6 +6,8 @@ import { API_URL } from '@/src/lib/api';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { getOptimizedImageUrl } from '@/src/lib/images';
+import PriceDisplay from '@/components/PriceDisplay';
+import { isOnSale } from '@/src/lib/pricing';
 
 interface SearchBarProps {
   onSearch?: (query: string) => void;
@@ -116,7 +118,12 @@ export default function SearchBar({ onSearch, className, autoFocus }: SearchBarP
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-brand-text truncate">{product.name}</p>
-                    <p className="text-xs text-brand-muted font-sans">₵{product.price.toFixed(2)}</p>
+                    <PriceDisplay
+                      price={product.price}
+                      salePrice={product.salePrice}
+                      size="xs"
+                      priceClassName={`text-xs font-sans ${isOnSale(product) ? 'font-semibold text-brand-accent' : 'text-brand-muted'}`}
+                    />
                   </div>
                 </Link>
               ))}

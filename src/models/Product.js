@@ -13,6 +13,23 @@ const productSchema = new mongoose.Schema({
     type: Number, 
     required: true 
   },
+  // Optional discounted price. When set it must be below `price`; customers
+  // pay this instead of `price` (see src/utils/pricing.js).
+  salePrice: {
+    type: Number,
+    default: null,
+    validate: {
+      validator: function (value) {
+        if (value === null || value === undefined) return true;
+        if (value <= 0) return false;
+        // Cross-field check only when validating a document (create/save);
+        // update paths are validated in the controller.
+        if (!(this instanceof mongoose.Document)) return true;
+        return value < this.price;
+      },
+      message: 'Sale price must be greater than 0 and lower than the regular price'
+    }
+  },
   category: { type: String, required: true },
   stock: { 
     type: Number, 

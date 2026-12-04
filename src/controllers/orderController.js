@@ -2,6 +2,7 @@ const Order = require('../models/Order');
 const Cart = require('../models/Cart');
 const Product = require('../models/Product');
 const { createNotification } = require('./notificationController');
+const { getEffectivePrice } = require('../utils/pricing');
 const {
   generateOrderNumber,
   generateAccessToken,
@@ -26,7 +27,7 @@ const buildOrderItems = async (requested) => {
     qtyById.set(id, (qtyById.get(id) || 0) + qty);
   }
 
-  const products = await Product.find({ _id: { $in: [...qtyById.keys()] } }).select('name price isSoldOut');
+  const products = await Product.find({ _id: { $in: [...qtyById.keys()] } }).select('name price salePrice isSoldOut');
   const byId = new Map(products.map((p) => [p._id.toString(), p]));
 
   const orderItems = [];
@@ -35,8 +36,10 @@ const buildOrderItems = async (requested) => {
     const product = byId.get(id);
     if (!product) throw { status: 400, message: 'One or more products are no longer available' };
     if (product.isSoldOut) throw { status: 400, message: `${product.name} is sold out` };
-    totalAmount += product.price * quantity;
-    orderItems.push({ product: product._id, quantity, price: product.price });
+    // Charge the active sale price when there is one
+    const unitPrice = getEffectivePrice(product);
+    totalAmount += unitPrice * quantity;
+    orderItems.push({ product: product._id, quantity, price: unitPrice });
   }
 
   return { orderItems, totalAmount: parseFloat(totalAmount.toFixed(2)) };

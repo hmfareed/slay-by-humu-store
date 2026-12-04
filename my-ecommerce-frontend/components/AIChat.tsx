@@ -5,6 +5,8 @@ import { X, Send, Bot, User, MessageCircle, Sparkles, ShoppingBag, Package, Exte
 import Link from 'next/link';
 import { API_URL } from '@/src/lib/api';
 import { getOptimizedImageUrl } from '@/src/lib/images';
+import PriceDisplay from '@/components/PriceDisplay';
+import { getEffectivePrice } from '@/src/lib/pricing';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -185,7 +187,10 @@ export default function AIChat({ isOpen, onClose, userName, authToken, cartItems
         if (cartItems.length === 0) {
           return { ...baseMsg, text: "Your cart is empty right now. Want me to recommend some products? Just tell me what style you're looking for.", type: 'text' };
         }
-        const total = cartItems.reduce((sum, item) => sum + (item.product?.price || item.price || 0) * (item.quantity || 1), 0);
+        const total = cartItems.reduce((sum, item) => {
+          const p = item.product || item;
+          return sum + getEffectivePrice({ price: p.price || 0, salePrice: p.salePrice }) * (item.quantity || 1);
+        }, 0);
         return {
           ...baseMsg,
           text: `You have ${cartItems.length} item${cartItems.length > 1 ? 's' : ''} in your cart (₵${total.toLocaleString()} total):`,
@@ -305,7 +310,14 @@ export default function AIChat({ isOpen, onClose, userName, authToken, cartItems
           </div>
           <div className="p-2.5">
             <p className="font-sans font-semibold text-xs text-brand-text truncate">{p.name}</p>
-            <p className="font-sans font-bold text-sm text-brand-accent mt-0.5">₵{p.price?.toLocaleString()}</p>
+            <PriceDisplay
+              price={p.price || 0}
+              salePrice={p.salePrice}
+              size="xs"
+              format={(n) => `₵${n.toLocaleString()}`}
+              className="mt-0.5"
+              priceClassName="font-sans font-bold text-sm text-brand-accent"
+            />
           </div>
         </Link>
       ))}
@@ -353,7 +365,7 @@ export default function AIChat({ isOpen, onClose, userName, authToken, cartItems
               <p className="font-sans font-medium text-xs truncate">{product.name}</p>
               <p className="font-sans text-[10px] text-brand-muted">Qty: {item.quantity || 1}</p>
             </div>
-            <p className="font-sans font-bold text-xs text-brand-accent">₵{((product.price || 0) * (item.quantity || 1)).toLocaleString()}</p>
+            <p className="font-sans font-bold text-xs text-brand-accent">₵{(getEffectivePrice({ price: product.price || 0, salePrice: product.salePrice }) * (item.quantity || 1)).toLocaleString()}</p>
           </div>
         );
       })}

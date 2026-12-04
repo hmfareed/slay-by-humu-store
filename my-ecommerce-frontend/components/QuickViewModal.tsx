@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, ShoppingBag, Check, Ban } from 'lucide-react';
 import { useCartStore } from '@/src/store/cartStore';
 import { getOptimizedImageUrl } from '@/src/lib/images';
+import PriceDisplay from '@/components/PriceDisplay';
 import { triggerFlyToCart } from '@/components/CartFlyAnimation';
 
 interface Product {
@@ -12,6 +13,7 @@ interface Product {
   name: string;
   description: string;
   price: number;
+  salePrice?: number | null;
   category: string | { name: string; _id: string };
   images: string[];
   stock?: number;
@@ -108,9 +110,12 @@ export default function QuickViewModal({ product, isOpen, onClose }: QuickViewMo
                 <h2 className="text-3xl md:text-4xl font-serif font-bold tracking-tight text-brand-text mb-4">
                   {product.name}
                 </h2>
-                <p className="text-2xl font-sans font-light text-brand-text">
-                  ₵{product.price.toFixed(2)}
-                </p>
+                <PriceDisplay
+                  price={product.price}
+                  salePrice={product.salePrice}
+                  size="xl"
+                  priceClassName="text-2xl font-sans font-light text-brand-text"
+                />
               </div>
 
               <div className="prose prose-sm dark:prose-invert mb-10 text-brand-muted font-sans line-clamp-6">
