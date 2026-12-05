@@ -17,9 +17,9 @@ export const quantityError = `Quantity must be a whole number from 1 to ${MAX_QT
 // Returns an error { status, message } or null.
 export const checkProduct = async (productId: unknown) => {
   if (!isObjectId(productId)) return { status: 400, message: 'Invalid product' };
-  const product = await Product.findById(productId).select('isSoldOut');
+  const product = await Product.findById(productId).select('isSoldOut stock');
   if (!product) return { status: 404, message: 'Product not found' };
-  if (product.isSoldOut) return { status: 400, message: 'This product is sold out' };
+  if (product.isSoldOut || product.stock <= 0) return { status: 400, message: 'This product is sold out' };
   return null;
 };
 

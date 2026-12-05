@@ -7,9 +7,13 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
 export interface IOrderItem {
+  _id?: Types.ObjectId;
   product: Types.ObjectId;
   quantity: number;
   price: number;
+  // Whether this line's quantity is currently taken out of the product's stock
+  // (see src/server/stock.ts)
+  stockDeducted?: boolean;
 }
 
 export interface IShippingAddress {
@@ -53,6 +57,12 @@ export interface IOrder {
   isGuest: boolean;
   // SHA-256 hash of the guest's order access token (raw token is never stored)
   accessTokenHash?: string;
+  // Orders placed since stock tracking began. Older orders never touch stock,
+  // because the stock counts already reflect them.
+  stockTracked?: boolean;
+  // Paid, but at least one line could not be taken from stock because it sold
+  // out between checkout and payment. An admin has to restock or refund.
+  stockShortfall?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -65,6 +75,7 @@ const orderSchema = new Schema<IOrder>(
         product: { type: Schema.Types.ObjectId, ref: 'Product', required: true },
         quantity: { type: Number, required: true },
         price: { type: Number, required: true },
+        stockDeducted: { type: Boolean, default: false },
       },
     ],
     totalAmount: { type: Number, required: true },
@@ -96,6 +107,8 @@ const orderSchema = new Schema<IOrder>(
     },
     isGuest: { type: Boolean, default: false },
     accessTokenHash: { type: String, select: false, index: true },
+    stockTracked: { type: Boolean, default: false },
+    stockShortfall: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

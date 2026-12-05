@@ -36,6 +36,8 @@ interface Order {
   status: string;
   paymentStatus: string;
   paymentMethod: string;
+  // Paid, but some items sold out before the payment arrived
+  stockShortfall?: boolean;
   createdAt: string;
 }
 
@@ -141,11 +143,13 @@ export default function AdminOrdersPage() {
       });
 
       if (res.ok) {
+        const { order: updated } = await res.json();
+        const changes = { status: newStatus.toLowerCase(), stockShortfall: Boolean(updated?.stockShortfall) };
         setOrders(orders.map(order =>
-          order._id === orderId ? { ...order, status: newStatus.toLowerCase() } : order
+          order._id === orderId ? { ...order, ...changes } : order
         ));
         if (selectedOrder && selectedOrder._id === orderId) {
-          setSelectedOrder({ ...selectedOrder, status: newStatus.toLowerCase() });
+          setSelectedOrder({ ...selectedOrder, ...changes });
         }
         showToast('success', `Status updated to ${newStatus}`);
       } else {
@@ -167,9 +171,11 @@ export default function AdminOrdersPage() {
         method: 'PUT',
       });
       if (res.ok) {
-        setOrders(orders.map(o => o._id === orderId ? { ...o, status: 'cancelled' } : o));
+        // Cancelling returns the stock, which clears any shortfall
+        const changes = { status: 'cancelled', stockShortfall: false };
+        setOrders(orders.map(o => o._id === orderId ? { ...o, ...changes } : o));
         if (selectedOrder && selectedOrder._id === orderId) {
-          setSelectedOrder({ ...selectedOrder, status: 'cancelled' });
+          setSelectedOrder({ ...selectedOrder, ...changes });
         }
         setOrderToCancel(null);
         showToast('success', `Order #${orderId.substring(0, 8)} has been cancelled.`);
@@ -556,6 +562,11 @@ export default function AdminOrdersPage() {
                       <span className={`px-2.5 py-1 rounded-full text-xs font-medium capitalize ${paymentBadge(order.paymentStatus || 'unpaid')}`}>
                         {order.paymentStatus || 'unpaid'}
                       </span>
+                      {order.stockShortfall && (
+                        <span className="mt-1.5 block w-fit px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                          Short on stock
+                        </span>
+                      )}
                     </td>
                     <td className="px-6 py-4">
                       {updatingId === order._id ? (
@@ -750,6 +761,11 @@ export default function AdminOrdersPage() {
                     <span className={`mt-2 inline-block px-2.5 py-0.5 rounded-full text-[11px] font-medium capitalize ${paymentBadge(selectedOrder.paymentStatus || 'unpaid')}`}>
                       {selectedOrder.paymentStatus || 'unpaid'}
                     </span>
+                    {selectedOrder.stockShortfall && (
+                      <p className="mt-2 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                        Some items sold out before this payment arrived. Restock them or arrange a refund.
+                      </p>
+                    )}
                   </div>
                   <div className="bg-zinc-50/80 dark:bg-zinc-900/60 rounded-2xl p-4 border border-zinc-100 dark:border-zinc-800/60">
                     <h3 className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">

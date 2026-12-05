@@ -48,7 +48,7 @@ describe('cookie sessions', () => {
 
 describe('cross-site request protection', () => {
   const addToCart = async (sessionValue: string, headers: Record<string, string>) => {
-    const product = await Product.create({ name: 'Wig', description: 'x', price: 100, category: 'Wigs' });
+    const product = await Product.create({ name: 'Wig', description: 'x', price: 100, category: 'Wigs', stock: 100 });
     return call(cart.POST, 'POST', '/api/cart', {
       session: sessionValue,
       headers,
@@ -90,7 +90,7 @@ describe('cross-site request protection', () => {
   it('Authorization-header clients are not affected', async () => {
     const { token } = await createUser();
     expect((await addToCart('', { origin: 'https://other-app.example' })).status).toBe(401);
-    const product = await Product.create({ name: 'Wig', description: 'x', price: 100, category: 'Wigs' });
+    const product = await Product.create({ name: 'Wig', description: 'x', price: 100, category: 'Wigs', stock: 100 });
     const res = await call(cart.POST, 'POST', '/api/cart', {
       token,
       headers: { origin: 'https://other-app.example' },

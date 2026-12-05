@@ -2,6 +2,7 @@ import { handler, json, fail, readJson } from '@/src/server/http';
 import { requireAdmin } from '@/src/server/auth';
 import { Order, type OrderStatus } from '@/src/server/models';
 import { createNotification } from '@/src/server/notifications';
+import { syncOrderStock } from '@/src/server/stock';
 
 const VALID_STATUSES: OrderStatus[] = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
 
@@ -26,6 +27,8 @@ export const PUT = handler<{ id: string }>(async (req, { id }) => {
   }
 
   await order.save();
+  // Cancelling returns stock; reopening a cancelled paid order takes it again
+  await syncOrderStock(order._id);
 
   // Guest orders have no account to notify
   if (order.user) {
@@ -43,5 +46,5 @@ export const PUT = handler<{ id: string }>(async (req, { id }) => {
     await createNotification(order.user, title, message, 'order');
   }
 
-  return json({ message: `Order status updated to ${normalizedStatus}`, order });
+  return json({ message: `Order status updated to ${normalizedStatus}`, order: await Order.findById(id) });
 });

@@ -1,6 +1,7 @@
 import { Order, type IOrder } from './models';
 import type { HydratedDocument } from 'mongoose';
 import { createNotification } from './notifications';
+import { syncOrderStock } from './stock';
 
 const PAYSTACK_BASE = 'https://api.paystack.co';
 
@@ -60,14 +61,31 @@ export async function markOrderPaid(
     return 'underpaid';
   }
 
-  // Idempotency — don't update if already marked paid
-  if (order.paymentStatus === 'paid') return 'already-paid';
+  // The webhook and the verify call often arrive together for one payment.
+  // Only the request that flips the order to paid goes on, so the customer is
+  // notified once and stock is taken once.
+  const claimed = await Order.findOneAndUpdate(
+    { _id: order._id, paymentStatus: { $ne: 'paid' } },
+    { $set: { paymentStatus: 'paid' } },
+    { new: true },
+  );
+  if (!claimed) {
+    order.paymentStatus = 'paid';
+    return 'already-paid';
+  }
 
-  order.paymentStatus = 'paid';
   // Move pending → processing. A cancelled order stays cancelled (paid +
   // cancelled tells the admin a refund is owed) instead of being revived.
-  if (order.status === 'pending') order.status = 'processing';
-  await order.save();
+  const moved = await Order.findOneAndUpdate(
+    { _id: order._id, status: 'pending' },
+    { $set: { status: 'processing' } },
+    { new: true },
+  );
+  // Keep the caller's copy in step for its response
+  order.paymentStatus = 'paid';
+  order.status = (moved ?? claimed).status;
+
+  await syncOrderStock(order._id);
 
   // Guest orders have no account to notify
   if (order.user) {
