@@ -168,8 +168,9 @@ const updateOrderStatus = async (req, res) => {
 
     order.status = normalizedStatus;
     
-    // Auto-update payment status when delivered
-    if (normalizedStatus === 'delivered') {
+    // Cash on Delivery orders are paid when they are delivered. Paystack orders
+    // are only ever marked paid by a confirmed Paystack payment.
+    if (normalizedStatus === 'delivered' && order.paymentMethod === 'Cash on Delivery') {
       order.paymentStatus = 'paid';
     }
     
@@ -255,6 +256,14 @@ const cancelOrder = async (req, res) => {
     // Only allow cancellation if pending or processing
     if (order.status !== 'pending' && order.status !== 'processing') {
       return res.status(400).json({ message: `Cannot cancel an order that is ${order.status}` });
+    }
+
+    // A paid order needs a refund, which an admin has to arrange. Customers
+    // can only cancel orders they have not paid for yet.
+    if (order.paymentStatus === 'paid' && req.user.role !== 'admin') {
+      return res.status(400).json({
+        message: 'This order has already been paid. Please contact us to cancel it and arrange a refund.',
+      });
     }
 
     order.status = 'cancelled';
