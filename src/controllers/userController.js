@@ -1,3 +1,4 @@
+const { isRevenueOrder, revenueCond } = require('../utils/revenue');
 const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -232,7 +233,16 @@ const getAllUsers = async (req, res) => {
       {
         $addFields: {
           totalOrders: { $size: '$orders' },
-          totalSpent: { $sum: '$orders.totalAmount' },
+          // Only paid, non-cancelled orders count towards what a customer spent
+          totalSpent: {
+            $sum: {
+              $map: {
+                input: { $filter: { input: '$orders', as: 'o', cond: revenueCond('$$o.') } },
+                as: 'o',
+                in: '$$o.totalAmount',
+              },
+            },
+          },
         }
       },
       {
@@ -264,11 +274,13 @@ const getUserById = async (req, res) => {
 
     // Calculate stats
     const totalOrders = orders.length;
-    const totalSpent = orders.reduce((sum, o) => sum + o.totalAmount, 0);
+    const paidOrders = orders.filter(isRevenueOrder);
+    const totalSpent = paidOrders.reduce((sum, o) => sum + o.totalAmount, 0);
 
     res.json({
       ...user.toObject(),
       totalOrders,
+      paidOrders: paidOrders.length,
       totalSpent,
       orders,
       addresses,

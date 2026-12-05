@@ -147,7 +147,7 @@ export default function AdminDashboard() {
       title: 'Total Revenue', 
       value: `₵${(stats?.totalRevenue || 0).toLocaleString()}`, 
       icon: DollarSign, 
-      subtext: 'Gross revenue to date'
+      subtext: 'Paid orders, excluding cancellations and refunds'
     },
     { 
       title: 'Total Orders', 
@@ -260,7 +260,13 @@ export default function AdminDashboard() {
             </select>
           </div>
           <div className="h-64 md:h-80 w-full">
-            <RevenueChart data={stats?.salesTrend || []} />
+            {stats?.salesTrend && stats.salesTrend.length > 0 ? (
+              <RevenueChart data={stats.salesTrend} />
+            ) : (
+              <div className="h-full flex items-center justify-center text-sm text-zinc-500">
+                No orders in this period yet
+              </div>
+            )}
           </div>
         </div>
 
@@ -270,7 +276,13 @@ export default function AdminDashboard() {
             <p className="text-xs text-zinc-500 mt-0.5">Distribution across periods</p>
           </div>
           <div className="h-64 md:h-80 w-full">
-            <OrdersChart data={stats?.salesTrend || []} />
+            {stats?.salesTrend && stats.salesTrend.length > 0 ? (
+              <OrdersChart data={stats.salesTrend} />
+            ) : (
+              <div className="h-full flex items-center justify-center text-sm text-zinc-500">
+                No orders in this period yet
+              </div>
+            )}
           </div>
         </div>
       </div>
