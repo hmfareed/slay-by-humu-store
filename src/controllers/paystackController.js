@@ -41,6 +41,10 @@ const initializePayment = async (req, res) => {
       return res.status(400).json({ message: 'This order is already paid' });
     }
 
+    if (order.status === 'cancelled') {
+      return res.status(400).json({ message: 'This order has been cancelled' });
+    }
+
     // ── Paystack fee pass-through ────────────────────────────────────────────
     // Paystack Ghana charges 1.95% per transaction (no flat fee for GHS).
     // To ensure the store always nets the full product total, we calculate the
@@ -160,7 +164,9 @@ const verifyPayment = async (req, res) => {
     // Idempotency — don't update if already marked paid
     if (order.paymentStatus !== 'paid') {
       order.paymentStatus = 'paid';
-      order.status = 'processing'; // Move from pending → processing on successful payment
+      // Move pending → processing. A cancelled order stays cancelled (paid +
+      // cancelled tells the admin a refund is owed) instead of being revived.
+      if (order.status === 'pending') order.status = 'processing';
       await order.save();
 
       // Notify the customer (guest orders have no account to notify)
@@ -223,7 +229,8 @@ const paystackWebhook = async (req, res) => {
           console.warn(`⚠️ Webhook underpayment for order ${orderId}: paid ${amount}`);
         } else if (order && order.paymentStatus !== 'paid') {
           order.paymentStatus = 'paid';
-          order.status = 'processing';
+          // Same rule as verifyPayment: never revive a cancelled order
+          if (order.status === 'pending') order.status = 'processing';
           await order.save();
 
           if (order.user) {

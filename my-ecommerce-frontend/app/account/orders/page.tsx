@@ -22,6 +22,7 @@ interface Order {
   items: OrderItem[];
   totalAmount: number;
   status: string;
+  paymentStatus?: string;
   shippingAddress: { address: string; city: string; country: string; postalCode: string };
   createdAt: string;
 }
@@ -192,7 +193,9 @@ export default function OrdersPage() {
               const StatusIcon = config.icon;
               const isExpanded = expandedOrder === order._id;
               const currentStep = getStepIndex(order.status);
-              const isCancelable = order.status === 'pending' || order.status === 'processing';
+              // Paid orders need a refund, so customers contact the store instead
+              const isCancelable =
+                (order.status === 'pending' || order.status === 'processing') && order.paymentStatus !== 'paid';
 
               return (
                 <div
