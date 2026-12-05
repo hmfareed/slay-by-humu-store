@@ -3,7 +3,9 @@ import { rateLimit } from '@/src/server/rateLimit';
 import { optionalUser, requireUser } from '@/src/server/auth';
 import { Cart, Order, type IOrder } from '@/src/server/models';
 import { buildOrderItems } from '@/src/server/orders';
-import { EMAIL_REGEX, generateAccessToken, generateOrderNumber, hashToken } from '@/src/server/orderAccess';
+import { generateAccessToken, generateOrderNumber, hashToken } from '@/src/server/orderAccess';
+import { orderSnapshot, resolveCheckout, saveCheckoutToProfile, type ProfileSaveResult } from '@/src/server/checkout';
+import { firstError } from '@/src/lib/checkout';
 
 const createOrderLimiter = rateLimit({ name: 'order-create', windowMs: 15 * 60 * 1000, max: 20, message: 'Too many orders from this device. Please try again later.' });
 
@@ -21,20 +23,16 @@ export const POST = handler(async (req) => {
 
   const user = await optionalUser(req);
   const userId = user ? user.id : null;
-  const { shippingAddress, items, guest } = await readJson(req);
+  const body = await readJson(req);
+  const { items } = body;
 
   try {
-    // Guests must provide contact details (email is required for Paystack + order lookup)
-    let guestInfo: { name: string; email: string; phone: string } | undefined;
-    if (!userId) {
-      const name = String(guest?.name || '').trim();
-      const email = String(guest?.email || '').trim().toLowerCase();
-      const phone = String(guest?.phone || shippingAddress?.phoneNumber || '').trim();
-      if (!name || !EMAIL_REGEX.test(email) || phone.length < 10) {
-        return fail(400, 'Please provide your name, a valid email and phone number');
-      }
-      guestInfo = { name: name.slice(0, 100), email: email.slice(0, 254), phone: phone.slice(0, 30) };
+    // Same rules as the checkout page. Signed-in customers' blanks are filled from their account.
+    const { details, postalCode, errors } = await resolveCheckout(body, userId);
+    if (Object.keys(errors).length > 0) {
+      return json({ message: firstError(errors) || 'Please check your details', errors }, 400);
     }
+    const { contact, shippingAddress } = orderSnapshot(details, postalCode);
 
     // Prefer the authenticated user's server-side cart; otherwise use the submitted items
     let requested: { product?: unknown; quantity?: unknown }[] = [];
@@ -53,7 +51,9 @@ export const POST = handler(async (req) => {
 
     const order = await Order.create({
       user: userId || undefined,
-      guest: guestInfo,
+      // Guest orders keep their contact here too, for tracking lookups and older screens
+      guest: userId ? undefined : contact,
+      contact,
       isGuest: !userId,
       accessTokenHash: rawAccessToken ? hashToken(rawAccessToken) : undefined,
       orderNumber: generateOrderNumber(),
@@ -66,6 +66,18 @@ export const POST = handler(async (req) => {
 
     if (userId) await Cart.findOneAndUpdate({ user: userId }, { items: [] });
 
+    // Opt-in: remember these details on the account. The order is already placed,
+    // so a problem here is reported back without failing the checkout.
+    let profile: ProfileSaveResult | undefined;
+    if (userId && body.saveToProfile === true) {
+      try {
+        profile = await saveCheckoutToProfile(userId, details, body.addressId);
+      } catch (error) {
+        console.error('Checkout profile save failed:', error);
+        profile = { saved: false, message: 'Your order was placed, but your profile could not be updated' };
+      }
+    }
+
     // Never send the guest token's hash back
     const orderJson: Partial<IOrder> = order.toObject();
     delete orderJson.accessTokenHash;
@@ -74,6 +86,7 @@ export const POST = handler(async (req) => {
       {
         message: 'Order placed successfully',
         order: orderJson,
+        ...(profile ? { profile } : {}),
         // Returned exactly once; the guest needs it to pay for and track this order
         ...(rawAccessToken ? { guestToken: rawAccessToken } : {}),
       },

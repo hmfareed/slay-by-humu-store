@@ -15,9 +15,20 @@ export interface IOrderItem {
 export interface IShippingAddress {
   address: string;
   city: string;
+  region?: string;
   country: string;
-  postalCode: string;
+  // Ghana Post GPS code, when known. Older orders always have one.
+  postalCode?: string;
   phoneNumber?: string;
+  deliveryInstructions?: string;
+}
+
+// The customer's details as they were when the order was placed. Orders keep
+// this copy so that later profile edits never change a past order.
+export interface IOrderContact {
+  name: string;
+  email?: string;
+  phone: string;
 }
 
 export interface IOrder {
@@ -29,6 +40,7 @@ export interface IOrder {
   paymentStatus: PaymentStatus;
   paymentMethod: string;
   shippingAddress: IShippingAddress;
+  contact?: IOrderContact;
   paystackReference?: string | null;
   // The Paystack processing fee (1.95%) added on top and paid by the customer
   processingFee: number;
@@ -62,9 +74,16 @@ const orderSchema = new Schema<IOrder>(
     shippingAddress: {
       address: { type: String, required: true },
       city: { type: String, required: true },
+      region: { type: String, trim: true },
       country: { type: String, required: true },
-      postalCode: { type: String, required: true },
+      postalCode: { type: String, default: '' },
       phoneNumber: { type: String, required: false },
+      deliveryInstructions: { type: String, trim: true },
+    },
+    contact: {
+      name: { type: String, trim: true },
+      email: { type: String, trim: true, lowercase: true },
+      phone: { type: String, trim: true },
     },
     paystackReference: { type: String, sparse: true },
     processingFee: { type: Number, default: 0 },
@@ -81,13 +100,14 @@ const orderSchema = new Schema<IOrder>(
   { timestamps: true },
 );
 
-// Every order must belong to either a registered user or a guest with an email
+// Every order must belong to either a registered user or a guest we can reach
+// (by email or phone)
 orderSchema.pre('validate', function () {
   if (this.paystackReference === null) {
     this.paystackReference = undefined;
   }
-  if (!this.user && !(this.guest && this.guest.email)) {
-    this.invalidate('guest.email', 'Guest orders require an email address');
+  if (!this.user && !(this.guest && (this.guest.email || this.guest.phone))) {
+    this.invalidate('guest', 'Guest orders require an email address or phone number');
   }
 });
 

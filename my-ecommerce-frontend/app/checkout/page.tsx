@@ -1,7 +1,7 @@
 // app/checkout/page.tsx
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useCartStore } from '@/src/store/cartStore';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -12,39 +12,75 @@ import { API_URL } from '@/src/lib/api';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
 import { saveGuestOrder } from '@/src/lib/guestOrders';
+import CheckoutDetailsForm, { type CheckoutFormValues } from '@/components/CheckoutDetailsForm';
+import {
+  CHECKOUT_COUNTRY,
+  firstError,
+  matchRegion,
+  normalizeCheckout,
+  validateCheckout,
+  type CheckoutErrors,
+  type CheckoutField,
+} from '@/src/lib/checkout';
+
+type SavedAddress = {
+  _id: string;
+  name: string;
+  phone: string;
+  region: string;
+  city: string;
+  street: string;
+  gpsAddress?: string;
+  isDefault: boolean;
+};
+
+type Profile = { name?: string; email?: string; phone?: string };
+
+const EMPTY_FORM: CheckoutFormValues = { name: '', email: '', phone: '', region: '', city: '', address: '', instructions: '' };
+
+// Field order on the page, for focusing the first problem
+const FIELD_ORDER: CheckoutField[] = ['name', 'phone', 'email', 'region', 'city', 'address', 'instructions'];
+
+const toDetails = (v: CheckoutFormValues) =>
+  normalizeCheckout({
+    contact: { name: v.name, email: v.email, phone: v.phone },
+    delivery: { region: v.region, city: v.city, address: v.address, instructions: v.instructions },
+  });
+
+const addressFields = (a: SavedAddress): Partial<CheckoutFormValues> => ({
+  region: matchRegion(a.region),
+  city: a.city || '',
+  address: a.street || '',
+});
 
 export default function CheckoutPage() {
   const { showNotification } = useNotification();
-  const { isLoggedIn } = useAuth();
-  const [guestContact, setGuestContact] = useState({ name: '', email: '' });
-  const [shippingAddress, setShippingAddress] = useState({
-    address: '',
-    city: '',
-    country: 'Ghana',
-    postalCode: '',
-    phoneNumber: '',
-  });
+  const { isLoggedIn, user } = useAuth();
+
+  const [form, setForm] = useState<CheckoutFormValues>(EMPTY_FORM);
+  // Fields the customer has typed in; prefilled values never overwrite these
+  const edited = useRef<Set<CheckoutField>>(new Set());
+  const [showErrors, setShowErrors] = useState(false);
+  const [serverErrors, setServerErrors] = useState<CheckoutErrors>({});
+
+  // Registered customers: what was filled in from their account
+  // The account whose saved details have been loaded; until then the form waits
+  const [profileLoadedFor, setProfileLoadedFor] = useState<string | null>(null);
+  const [contactPrefilled, setContactPrefilled] = useState(false);
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState('');
+  const [saveToProfile, setSaveToProfile] = useState(false);
+
   const [loading, setLoading] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
-  const [orderSuccess, setOrderSuccess] = useState(false);
-  const [orderId, setOrderId] = useState('');
   const [pendingOrder, setPendingOrder] = useState<{
     orderId: string;
     orderNumber?: string;
     guestToken?: string;
     fingerprint: string;
   } | null>(null);
-  const [savedAddresses, setSavedAddresses] = useState<any[]>([]);
-
-  // (Removed manual Mobile Money state)
-
-  // Address Autocomplete state
-  const [addressSuggestions, setAddressSuggestions] = useState<any[]>([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const [isTyping, setIsTyping] = useState(false);
 
   const cartItems = useCartStore((state) => state.items);
-  const clearCart = useCartStore((state) => state.clearCart);
   const totalPrice = useCartStore((state) => state.getTotalPrice());
 
   // Paystack Ghana fee: 1.95% (no flat fee for GHS).
@@ -54,98 +90,107 @@ export default function CheckoutPage() {
   const paystackFee = parseFloat((totalPrice * PAYSTACK_RATE / (1 - PAYSTACK_RATE)).toFixed(2));
   const grandTotal = parseFloat((totalPrice + paystackFee).toFixed(2));
 
-  // Fetch saved addresses and auto-fill default
-  useEffect(() => {
-    if (!isLoggedIn) return;
-    const fetchDefault = async () => {
-      try {
-        const res = await fetch(`${API_URL}/addresses`);
-        if (res.ok) {
-          const addrs = await res.json();
-          setSavedAddresses(addrs);
-          const defaultAddr = addrs.find((a: any) => a.isDefault) || addrs[0];
-          if (defaultAddr) {
-            setShippingAddress({
-              address: `${defaultAddr.street}, ${defaultAddr.region}`,
-              city: defaultAddr.city,
-              country: 'Ghana',
-              postalCode: defaultAddr.gpsAddress || '',
-              phoneNumber: '',
-            });
-          }
-        }
-      } catch { /* silent */ }
-    };
-    fetchDefault();
-  }, [isLoggedIn]);
-
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const { name, value } = e.target;
-    setShippingAddress({
-      ...shippingAddress,
-      [name]: value,
-    });
-
-    if (name === 'address') {
-      setIsTyping(true);
-      if (value.length > 2) {
-        debouncedFetchSuggestions(value);
-      } else {
-        setAddressSuggestions([]);
-        setShowSuggestions(false);
+  // Fill in values the customer hasn't typed over yet
+  const prefill = useCallback((values: Partial<CheckoutFormValues>) => {
+    setForm((prev) => {
+      const next = { ...prev };
+      for (const [key, value] of Object.entries(values) as [CheckoutField, string | undefined][]) {
+        if (value && !edited.current.has(key)) next[key] = value;
       }
-    }
-  };
+      return next;
+    });
+  }, []);
 
-  // Debounced address search
-  const debouncedFetchSuggestions = (() => {
-    let timeoutId: NodeJS.Timeout;
-    return (query: string) => {
-      clearTimeout(timeoutId);
-      timeoutId = setTimeout(async () => {
-        try {
-          const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&addressdetails=1&countrycodes=gh&limit=5`);
-          const data = await res.json();
-          setAddressSuggestions(data);
-          setShowSuggestions(true);
-        } catch (error) {
-          console.error("Failed to fetch address suggestions:", error);
-        } finally {
-          setIsTyping(false);
+  // The name and email this device already knows show up straight away
+  const cachedName = user?.name;
+  const cachedEmail = user?.email;
+  useEffect(() => {
+    prefill({ name: cachedName, email: cachedEmail });
+  }, [cachedName, cachedEmail, prefill]);
+
+  // Then the full profile (phone) and saved delivery addresses
+  useEffect(() => {
+    const accountId = user?._id;
+    if (!accountId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [meRes, addrRes] = await Promise.all([fetch(`${API_URL}/users/me`), fetch(`${API_URL}/addresses`)]);
+        const me: Profile | null = meRes.ok ? await meRes.json() : null;
+        const addrs: SavedAddress[] = addrRes.ok ? await addrRes.json() : [];
+        if (cancelled) return;
+
+        const list = Array.isArray(addrs) ? addrs : [];
+        const chosen = list.find((a) => a.isDefault) || list[0];
+        setSavedAddresses(list);
+
+        prefill({ name: me?.name, email: me?.email, phone: me?.phone || chosen?.phone });
+        setContactPrefilled(!!me);
+        if (chosen) {
+          setSelectedAddressId(chosen._id);
+          prefill(addressFields(chosen));
         }
-      }, 500);
+        // Offer to remember details the profile doesn't have yet
+        setSaveToProfile(!chosen || !me?.phone);
+      } catch {
+        // Not fatal: the customer can still fill the form in
+      } finally {
+        if (!cancelled) setProfileLoadedFor(accountId);
+      }
+    })();
+    return () => {
+      cancelled = true;
     };
-  })();
+  }, [user?._id, prefill]);
+  const loadingProfile = !!user?._id && profileLoadedFor !== user._id;
 
-  const selectSuggestion = (suggestion: any) => {
-    const city = suggestion.address?.city || suggestion.address?.town || suggestion.address?.village || suggestion.address?.state_district || '';
-    setShippingAddress(prev => ({
-      ...prev,
-      address: suggestion.display_name,
-      city: city
-    }));
-    setShowSuggestions(false);
-    setAddressSuggestions([]);
+  const details = useMemo(() => toDetails(form), [form]);
+  const clientErrors = useMemo(() => validateCheckout(details), [details]);
+  const errors: CheckoutErrors = showErrors ? { ...serverErrors, ...clientErrors } : {};
+
+  const handleChange = (field: CheckoutField, value: string) => {
+    edited.current.add(field);
+    setServerErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
+    setForm((prev) => ({ ...prev, [field]: value }));
   };
 
-  // Handle address input and autocomplete...
-  // (Manual Mobile Money handler removed)
+  const handlePatch = (patch: Partial<CheckoutFormValues>) => {
+    for (const key of Object.keys(patch) as CheckoutField[]) edited.current.add(key);
+    setForm((prev) => ({ ...prev, ...patch }));
+  };
+
+  // Choosing a saved address (or "a new address") replaces the delivery fields
+  const handleSelectAddress = (id: string) => {
+    setSelectedAddressId(id);
+    const chosen = savedAddresses.find((a) => a._id === id);
+    for (const key of ['region', 'city', 'address'] as const) edited.current.delete(key);
+    setForm((prev) => ({ ...prev, ...(chosen ? addressFields(chosen) : { region: '', city: '', address: '' }) }));
+  };
+
+  const selectedAddress = savedAddresses.find((a) => a._id === selectedAddressId);
+  // The saved address's GPS code still applies only while its location is unchanged
+  const gpsCode =
+    selectedAddress?.gpsAddress &&
+    details.delivery.address === selectedAddress.street.trim() &&
+    details.delivery.city === selectedAddress.city.trim() &&
+    details.delivery.region === matchRegion(selectedAddress.region)
+      ? selectedAddress.gpsAddress
+      : '';
+
+  const focusFirstError = (errs: CheckoutErrors) => {
+    const field = FIELD_ORDER.find((f) => errs[f]);
+    if (field) document.getElementById(`checkout-${field}`)?.focus();
+  };
 
   const handlePlaceOrder = async () => {
-    if (cartItems.length === 0) return;
+    if (cartItems.length === 0 || loading) return;
 
     const isGuest = !isLoggedIn;
 
-    if (isGuest) {
-      const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(guestContact.email.trim());
-      if (!guestContact.name.trim() || !emailOk) {
-        showNotification('Please enter your full name and a valid email address', 'error');
-        return;
-      }
-    }
-
-    if (!shippingAddress.address || !shippingAddress.city || !shippingAddress.postalCode || !shippingAddress.phoneNumber) {
-      showNotification('Please fill in all shipping details, including your phone number', 'error');
+    if (Object.keys(clientErrors).length > 0) {
+      setShowErrors(true);
+      showNotification(firstError(clientErrors) || 'Please check your details', 'error');
+      focusFirstError(clientErrors);
       return;
     }
 
@@ -154,16 +199,19 @@ export default function CheckoutPage() {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
 
     try {
+      const { contact, delivery } = details;
       const orderItemsPayload = cartItems.map(item => ({ product: item.product._id, quantity: item.quantity }));
-      const guestPayload = isGuest
-        ? { name: guestContact.name.trim(), email: guestContact.email.trim(), phone: shippingAddress.phoneNumber }
-        : undefined;
-      const fingerprint = JSON.stringify({
-        isGuest,
-        guest: guestPayload ? { ...guestPayload, email: guestPayload.email.toLowerCase() } : null,
-        shippingAddress,
-        items: orderItemsPayload,
-      });
+      const shippingAddress = {
+        address: delivery.address,
+        city: delivery.city,
+        region: delivery.region,
+        country: CHECKOUT_COUNTRY,
+        postalCode: gpsCode,
+        phoneNumber: contact.phone,
+        deliveryInstructions: delivery.instructions,
+      };
+      const profileOptions = isGuest ? {} : { saveToProfile, addressId: selectedAddressId || undefined };
+      const fingerprint = JSON.stringify({ isGuest, contact, shippingAddress, items: orderItemsPayload, ...profileOptions });
 
       let activeOrderId = pendingOrder?.fingerprint === fingerprint ? pendingOrder.orderId : '';
       let activeGuestToken = pendingOrder?.fingerprint === fingerprint ? pendingOrder.guestToken : undefined;
@@ -174,16 +222,22 @@ export default function CheckoutPage() {
           method: 'POST',
           headers,
           body: JSON.stringify({
+            contact,
             shippingAddress,
             paymentMethod: 'Paystack',
             items: orderItemsPayload,
-            ...(isGuest ? { guest: guestPayload } : {}),
+            ...profileOptions,
           }),
         });
 
         const orderData = await orderRes.json();
 
         if (!orderRes.ok) {
+          if (orderData.errors) {
+            setServerErrors(orderData.errors);
+            setShowErrors(true);
+            focusFirstError(orderData.errors);
+          }
           showNotification(orderData.message || 'Failed to create order', 'error');
           setLoading(false);
           return;
@@ -207,6 +261,12 @@ export default function CheckoutPage() {
             token: activeGuestToken,
             createdAt: Date.now(),
           });
+        }
+
+        if (orderData.profile?.message) {
+          showNotification(orderData.profile.message, orderData.profile.saved ? 'info' : 'error');
+        } else if (orderData.profile?.saved) {
+          showNotification('Your profile has been updated', 'success');
         }
       }
 
@@ -240,50 +300,6 @@ export default function CheckoutPage() {
       setLoading(false);
     }
   };
-
-  if (orderSuccess) {
-    return (
-      <div className="min-h-screen bg-brand-bg text-brand-text flex items-center justify-center p-6 overflow-hidden relative">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-[80%] bg-brand-accent/5 blur-[150px] pointer-events-none -z-10" />
-
-        <motion.div 
-          initial={{ opacity: 0, scale: 0.95, y: 20 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          transition={{ duration: 0.8, ease: "easeOut" }}
-          className="bg-brand-panel  p-16 rounded-3xl shadow-soft border border-brand-text/5 text-center max-w-xl mx-auto relative z-10"
-        >
-          {/* Subtle Confetti/Glow */}
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-1/2 bg-brand-accent/10 blur-[100px] pointer-events-none" />
-
-          <motion.div
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ type: "spring", stiffness: 200, delay: 0.2 }}
-            className="w-24 h-24 bg-brand-accent text-white rounded-full flex items-center justify-center mx-auto mb-10 shadow-xl shadow-brand-accent/30"
-          >
-            <svg className="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
-            </svg>
-          </motion.div>
-
-          <h1 className="text-5xl font-bold mb-4 tracking-tighter">Order Confirmed.</h1>
-          <p className="text-brand-muted text-xl mb-8 font-sans font-light">Your bespoke items are being prepared for dispatch.</p>
-          
-          <div className="bg-brand-bg/50 py-4 px-6 rounded-2xl mb-12 flex items-center justify-between border border-brand-text/5 font-sans">
-            <span className="text-sm text-brand-muted uppercase tracking-widest font-medium">Order Ref</span>
-            <span className="font-mono text-brand-text font-medium tracking-wider text-xl">{orderId.slice(-8).toUpperCase()}</span>
-          </div>
-          
-          <Link 
-            href="/"
-            className="btn-primary w-full block text-lg py-5 tracking-wide shadow-soft"
-          >
-            Return to Collection
-          </Link>
-        </motion.div>
-      </div>
-    );
-  }
 
   // ── Premium Payment Loading Overlay ──────────────────────────────────
   if (redirecting) {
@@ -417,6 +433,8 @@ export default function CheckoutPage() {
     );
   }
 
+  const firstName = (user?.name || '').trim().split(/\s+/)[0];
+
   return (
     <div className="min-h-screen overflow-x-hidden">
       {/* Luxury Navbar */}
@@ -437,198 +455,82 @@ export default function CheckoutPage() {
         </div>
       </nav>
 
-      <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-24 md:py-32 relative">
+      <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-10 md:py-16 relative">
         <div className="absolute top-0 right-0 w-[30rem] h-[30rem] bg-brand-accent/5 rounded-full blur-[150px] -z-10 pointer-events-none" />
 
-        <motion.h1 
+        <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-5xl md:text-6xl font-bold mb-16 tracking-tighter"
+          className="mb-8 md:mb-12"
         >
-          Checkout
-        </motion.h1>
+          <h1 className="text-4xl md:text-5xl font-bold tracking-tighter mb-2">Checkout</h1>
+          <p className="text-brand-muted font-sans">Just a few details and you&apos;re done.</p>
+        </motion.div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-x-16 gap-y-16">
-          {/* Shipping Form */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-x-16 gap-y-10">
+          {/* Contact + delivery details */}
           <div className="lg:col-span-7">
             <motion.div 
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.1, duration: 0.6 }}
-              className="bg-brand-panel p-10 md:p-14 border border-brand-text/5 shadow-soft rounded-3xl"
+              className="bg-brand-panel p-5 sm:p-8 md:p-10 border border-brand-text/5 shadow-soft rounded-3xl"
             >
-              <h2 className="text-3xl font-bold mb-12 tracking-tight">Delivery Details</h2>
-              
-              {!isLoggedIn && (
-                <div className="mb-12 space-y-8">
-                  <div className="bg-brand-text/5 p-6 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 border border-brand-text/10">
-                    <div>
-                      <h3 className="font-serif font-bold text-lg mb-1 text-brand-text">Checking out as a guest</h3>
-                      <p className="text-brand-muted text-sm font-sans">Have an account? Log in to use your saved addresses.</p>
-                    </div>
-                    <Link href="/login?redirect=/checkout" className="btn-secondary py-3 px-6 whitespace-nowrap text-xs">
-                      Log In
-                    </Link>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-12 font-sans">
-                    <div className="flex flex-col gap-2">
-                      <label htmlFor="guest-name" className="text-xs font-sans font-medium tracking-widest uppercase text-brand-muted">
-                        Full Name
-                      </label>
-                      <input
-                        id="guest-name"
-                        type="text"
-                        name="name"
-                        autoComplete="name"
-                        value={guestContact.name}
-                        onChange={(e) => setGuestContact({ ...guestContact, name: e.target.value })}
-                        className="w-full px-4 py-4 bg-transparent border border-brand-text/10 focus:outline-none focus:border-brand-accent transition-colors text-base font-light rounded-none"
-                        placeholder="e.g. Ama Mensah"
-                        required
-                      />
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <label htmlFor="guest-email" className="text-xs font-sans font-medium tracking-widest uppercase text-brand-muted">
-                        Email
-                      </label>
-                      <input
-                        id="guest-email"
-                        type="email"
-                        name="email"
-                        autoComplete="email"
-                        inputMode="email"
-                        value={guestContact.email}
-                        onChange={(e) => setGuestContact({ ...guestContact, email: e.target.value })}
-                        className="w-full px-4 py-4 bg-transparent border border-brand-text/10 focus:outline-none focus:border-brand-accent transition-colors text-base font-light rounded-none"
-                        placeholder="you@example.com"
-                        required
-                      />
-                      <p className="text-xs text-brand-muted">For your Paystack receipt and to look up your order later.</p>
-                    </div>
-                  </div>
+              {isLoggedIn ? (
+                <div className="mb-8 rounded-2xl bg-brand-accent/10 border border-brand-accent/20 px-4 py-3 font-sans text-sm" role="status">
+                  {loadingProfile ? (
+                    <span className="flex items-center gap-2 text-brand-muted">
+                      <span className="w-4 h-4 border-2 border-brand-accent/30 border-t-brand-accent rounded-full animate-spin" />
+                      Loading your saved details…
+                    </span>
+                  ) : (
+                    <span className="text-brand-text">
+                      {firstName ? <>Welcome back, <strong>{firstName}</strong>. </> : null}
+                      We&apos;ve filled in your saved details. Check them and change anything you need.
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <div className="mb-8 rounded-2xl bg-brand-text/5 border border-brand-text/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-sans">
+                  <p className="text-sm text-brand-muted">
+                    <span className="font-medium text-brand-text">Checking out as a guest.</span> No account needed.
+                  </p>
+                  <Link href="/login?redirect=/checkout" className="text-sm font-medium text-brand-accent hover:underline whitespace-nowrap">
+                    Have an account? Log in
+                  </Link>
                 </div>
               )}
 
-              <div className="space-y-12 font-sans">
-                <div className="flex flex-col gap-2">
-                  <label className="text-xs font-sans font-medium tracking-widest uppercase text-brand-muted">
-                    Street Address
-                  </label>
-                  <input
-                    type="text"
-                    name="address"
-                    value={shippingAddress.address}
-                    onChange={handleInputChange}
-                    className="w-full px-4 py-4 bg-transparent border border-brand-text/10 focus:outline-none focus:border-brand-accent transition-colors text-base font-light rounded-none"
-                    placeholder="e.g. 123 Main St"
-                    required
-                  />
-
-                  {/* Autocomplete Dropdown */}
-                  <AnimatePresence>
-                    {showSuggestions && addressSuggestions.length > 0 && (
-                      <motion.ul 
-                        initial={{ opacity: 0, y: -10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -10 }}
-                        className="absolute z-50 w-full bg-brand-panel border border-brand-text/10 shadow-soft rounded-2xl mt-2 overflow-hidden max-h-60 overflow-y-auto"
-                      >
-                        {addressSuggestions.map((suggestion, idx) => (
-                          <li 
-                            key={idx}
-                            onClick={() => selectSuggestion(suggestion)}
-                            className="px-4 py-3 hover:bg-brand-text/5 cursor-pointer border-b border-brand-text/5 last:border-0 text-sm font-sans"
-                          >
-                            {suggestion.display_name}
-                          </li>
-                        ))}
-                      </motion.ul>
-                    )}
-                  </AnimatePresence>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-                  <div className="flex flex-col gap-2">
-                    <label className="text-xs font-sans font-medium tracking-widest uppercase text-brand-muted">
-                      City
-                    </label>
-                    <input
-                      type="text"
-                      name="city"
-                      value={shippingAddress.city}
-                      onChange={handleInputChange}
-                      className="w-full px-4 py-4 bg-transparent border border-brand-text/10 focus:outline-none focus:border-brand-accent transition-colors text-base font-light rounded-none"
-                      placeholder="e.g. Accra"
-                      required
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <label className="text-xs font-sans font-medium tracking-widest uppercase text-brand-muted">
-                      Postal Code / GPS
-                    </label>
-                    <input
-                      type="text"
-                      name="postalCode"
-                      value={shippingAddress.postalCode}
-                      onChange={handleInputChange}
-                      className="w-full px-4 py-4 bg-transparent border border-brand-text/10 focus:outline-none focus:border-brand-accent transition-colors text-base font-light rounded-none"
-                      placeholder="e.g. GA-123-4567"
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <label className="text-xs font-sans font-medium tracking-widest uppercase text-brand-muted">
-                    Phone Number
-                  </label>
-                  <input
-                    type="tel"
-                    name="phoneNumber"
-                    value={shippingAddress.phoneNumber}
-                    onChange={handleInputChange}
-                    className="w-full px-4 py-4 bg-transparent border border-brand-text/10 focus:outline-none focus:border-brand-accent transition-colors text-base font-light rounded-none"
-                    placeholder="+233 24 000 0000"
-                    required
-                  />
-                </div>
-
-                <div className="pt-4">
-                  <label className="block text-xs font-medium mb-3 tracking-widest uppercase text-brand-muted">Country</label>
-                  <div className="relative">
-                    <select
-                      name="country"
-                      value={shippingAddress.country}
-                      onChange={handleInputChange}
-                      className="w-full px-6 py-5 bg-brand-bg border border-brand-text/10 focus:outline-none focus:border-brand-accent transition-colors text-lg font-light rounded-2xl appearance-none"
-                    >
-                      <option value="Ghana">Ghana</option>
-                      <option value="Nigeria">Nigeria</option>
-                      <option value="Kenya">Kenya</option>
-                      <option value="South Africa">South Africa</option>
-                      <option value="Egypt">Egypt</option>
-                      <option value="Morocco">Morocco</option>
-                      <option value="Ethiopia">Ethiopia</option>
-                      <option value="Tanzania">Tanzania</option>
-                      <option value="Uganda">Uganda</option>
-                      <option value="Rwanda">Rwanda</option>
-                      <option value="Senegal">Senegal</option>
-                      <option value="Ivory Coast">Ivory Coast</option>
-                      <option value="Cameroon">Cameroon</option>
-                      <option value="Zambia">Zambia</option>
-                      <option value="Zimbabwe">Zimbabwe</option>
-                      <option value="Botswana">Botswana</option>
-                      <option value="Namibia">Namibia</option>
-                    </select>
-                    <div className="absolute inset-y-0 right-0 flex items-center px-6 pointer-events-none text-brand-muted">
-                      ▼
-                    </div>
-                  </div>
-                </div>
-
-                {/* Manual Payment Section Removed */}
-              </div>
+              <form
+                noValidate
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handlePlaceOrder();
+                }}
+              >
+                <CheckoutDetailsForm
+                  values={form}
+                  errors={errors}
+                  onChange={handleChange}
+                  onPatch={handlePatch}
+                  isLoggedIn={isLoggedIn}
+                  loadingProfile={loadingProfile}
+                  contactPrefilled={contactPrefilled}
+                  deliveryPrefilled={savedAddresses.length > 0}
+                  savedAddresses={savedAddresses.map((a) => ({
+                    _id: a._id,
+                    label: `${a.street}, ${a.city}${a.isDefault ? ' (default)' : ''}`,
+                  }))}
+                  selectedAddressId={selectedAddressId}
+                  onSelectAddress={handleSelectAddress}
+                  saveToProfile={saveToProfile}
+                  onSaveToProfileChange={setSaveToProfile}
+                />
+                {/* Lets the keyboard's Go/Enter key place the order */}
+                <button type="submit" className="sr-only" tabIndex={-1} aria-hidden="true">
+                  Proceed to Payment
+                </button>
+              </form>
             </motion.div>
           </div>
 
@@ -698,7 +600,7 @@ export default function CheckoutPage() {
               {/* Combined Payment Button */}
               <button
                 onClick={handlePlaceOrder}
-                disabled={loading}
+                disabled={loading || loadingProfile}
                 className="w-full btn-gold py-5 text-xl tracking-wide disabled:opacity-50 disabled:cursor-not-allowed group relative overflow-hidden"
               >
                 {loading ? (

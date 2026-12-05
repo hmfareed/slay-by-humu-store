@@ -24,4 +24,5 @@ export const tokenMatches = (rawToken: unknown, storedHash: string | undefined |
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
 
-export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+// Shared with the checkout page
+export { EMAIL_REGEX } from '@/src/lib/checkout';
