@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { API_URL } from '@/src/lib/api';
+import { compressImages, fitsUploadLimit, TOO_LARGE_MESSAGE } from '@/src/lib/compressImage';
 import { useAuth } from '@/src/context/AuthContext';
 import { useNotification } from '@/src/context/NotificationContext';
 import { Star, Upload, X, Loader2, Image as ImageIcon } from 'lucide-react';
@@ -97,7 +98,13 @@ export default function ProductReviews({ productId }: { productId: string }) {
       const formData = new FormData();
       formData.append('rating', rating.toString());
       formData.append('comment', comment);
-      images.forEach(img => formData.append('images', img));
+      // Phone photos can be bigger than the 4.5 MB the server accepts
+      const photos = await compressImages(images);
+      if (!fitsUploadLimit(photos)) {
+        showNotification(TOO_LARGE_MESSAGE, 'error');
+        return;
+      }
+      photos.forEach(img => formData.append('images', img));
 
       const res = await fetch(`${API_URL}/reviews/${productId}`, {
         method: 'POST',
