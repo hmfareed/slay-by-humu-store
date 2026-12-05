@@ -71,6 +71,7 @@ app.get('/api/health', (req, res) => {
 
 const http = require('http');
 const { Server } = require('socket.io');
+const jwt = require('jsonwebtoken');
 
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -89,13 +90,29 @@ const io = new Server(server, {
 // Make io accessible globally
 app.set('io', io);
 
+// Only authenticated users may open a socket. The client sends its JWT in the
+// handshake (`auth.token`); the room is taken from the verified token, never
+// from anything the client claims, so users only receive their own notifications.
+io.use((socket, next) => {
+  const token = socket.handshake.auth && socket.handshake.auth.token;
+  if (!token || typeof token !== 'string') {
+    return next(new Error('Not authorized'));
+  }
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    if (!decoded || !decoded.id) return next(new Error('Not authorized'));
+    socket.userId = String(decoded.id);
+    next();
+  } catch (err) {
+    next(new Error('Not authorized'));
+  }
+});
+
 io.on('connection', (socket) => {
   console.log(`🔗 Socket connected: ${socket.id}`);
-  
-  socket.on('join', (userId) => {
-    socket.join(userId);
-    console.log(`👤 User joined room: ${userId}`);
-  });
+
+  socket.join(socket.userId);
+  console.log(`👤 User joined room: ${socket.userId}`);
 
   socket.on('disconnect', () => {
     console.log(`🔗 Socket disconnected: ${socket.id}`);
