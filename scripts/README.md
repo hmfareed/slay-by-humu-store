@@ -1,59 +1,32 @@
-# Internal Utility & Maintenance Scripts
+# Frontend checks and codemods
 
-This directory contains database migration, maintenance, and administrative scripts. These scripts are intended for authorized administrators and developers only.
+Plain Node scripts that check or rewrite files in `my-ecommerce-frontend`. They need no dependencies and no database. Run them from the repository root.
 
-## Scripts Overview
+## Checks
 
-### `makeAdmin.js`
-Elevates an existing user account to the `admin` role.
 ```bash
-node scripts/makeAdmin.js <user-email>
-```
-*Note: A valid user email must be provided as an argument. The script will not execute without an explicit email.*
-
-### `checkProducts.js`
-Inspects products in the connected MongoDB database and displays their texture, lace, and styling metadata.
-```bash
-node scripts/checkProducts.js
+node scripts/test-manifest.js           # PWA manifest and icons
+node scripts/test-metadata.js           # root layout PWA metadata and viewport
+node scripts/test-pwa-store.js          # PWA install store and registration
+node scripts/test-install-ui.js         # install modal and banner
+node scripts/test-service-worker.js     # offline page and service worker
+node scripts/test-reviewer-findings.js  # regressions from earlier reviews
+node scripts/verify-pwa-e2e.js          # all PWA checks together
 ```
 
-### `cleanupProducts.js`
-Performs product renaming and removes obsolete/placeholder test items.
-*Includes production safeguard (`ALLOW_DESTRUCTIVE_CLEANUP=true` required in production).*
+## Codemods and assets
+
 ```bash
-node scripts/cleanupProducts.js
+node scripts/makeSolid.js           # make translucent backgrounds solid
+node scripts/removeBlur.js          # remove backdrop blur effects
+node scripts/generate-pwa-icons.js  # regenerate PWA icons from Logo/ (needs Python + Pillow)
 ```
 
-### `updateWigs.js`
-Updates pricing and descriptions for newly seeded wig products.
-*Includes production safeguard (`ALLOW_PROD_MUTATIONS=true` required in production).*
-```bash
-node scripts/updateWigs.js
-```
+## Admin accounts
 
-### `uploadWigs.js`
-Uploads images to Cloudinary and seeds wig product records in the database.
-```bash
-node scripts/uploadWigs.js <path-to-images-folder>
-```
+Giving an account the admin role lives in the app, because it uses the app's database models:
 
-### `migrateCategories.js`
-Migrates category ObjectId references to category string names on products.
-*Includes production safeguard (`ALLOW_PROD_MIGRATIONS=true` required in production).*
 ```bash
-node scripts/migrateCategories.js
-```
-
-### `testReview.js`
-Creates a test review on an existing product for verification.
-*Includes production safeguard (`ALLOW_TEST_MUTATIONS=true` required in production).*
-```bash
-node scripts/testReview.js
-```
-
-### `makeSolid.js` / `removeBlur.js`
-Frontend styling codemods for adjusting background transparencies and blur effects across frontend components.
-```bash
-node scripts/makeSolid.js
-node scripts/removeBlur.js
+cd my-ecommerce-frontend
+bun run make-admin <user-email>
 ```

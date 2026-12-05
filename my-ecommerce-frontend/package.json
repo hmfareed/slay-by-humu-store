@@ -6,7 +6,8 @@
     "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "make-admin": "bun scripts/makeAdmin.ts"
   },
   "dependencies": {
     "@studio-freight/react-lenis": "^0.0.47",
