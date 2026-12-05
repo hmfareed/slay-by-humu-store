@@ -1,6 +1,7 @@
 import { handler, json, fail } from '@/src/server/http';
 import { requireUser } from '@/src/server/auth';
 import { Order } from '@/src/server/models';
+import { syncOrderStock } from '@/src/server/stock';
 
 // PUT /api/orders/:id/cancel — the owner (if unpaid) or an admin
 export const PUT = handler<{ id: string }>(async (req, { id }) => {
@@ -24,5 +25,8 @@ export const PUT = handler<{ id: string }>(async (req, { id }) => {
   }
 
   order.status = 'cancelled';
-  return json(await order.save());
+  await order.save();
+  // Put back any stock the order was holding
+  await syncOrderStock(order._id);
+  return json(await Order.findById(order._id));
 });

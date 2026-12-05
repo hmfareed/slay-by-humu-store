@@ -62,6 +62,8 @@ export const POST = handler(async (req) => {
       shippingAddress,
       // Paystack is the only supported payment method for now
       paymentMethod: 'Paystack',
+      // Stock is taken from these items when the order is paid
+      stockTracked: true,
     });
 
     if (userId) await Cart.findOneAndUpdate({ user: userId }, { items: [] });

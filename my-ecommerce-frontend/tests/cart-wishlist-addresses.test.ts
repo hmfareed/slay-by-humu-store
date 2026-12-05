@@ -14,7 +14,7 @@ let wig: string;
 let soldOut: string;
 
 beforeAll(async () => {
-  wig = (await Product.create({ name: 'Wig', description: 'x', price: 100, category: 'Wigs' }))._id.toString();
+  wig = (await Product.create({ name: 'Wig', description: 'x', price: 100, category: 'Wigs', stock: 100 }))._id.toString();
   soldOut = (
     await Product.create({ name: 'Gone', description: 'x', price: 100, category: 'Wigs', isSoldOut: true })
   )._id.toString();

@@ -22,7 +22,7 @@ export const buildOrderItems = async (requested: RequestedItem[]) => {
     qtyById.set(id, (qtyById.get(id) || 0) + qty);
   }
 
-  const products = await Product.find({ _id: { $in: [...qtyById.keys()] } }).select('name price salePrice isSoldOut');
+  const products = await Product.find({ _id: { $in: [...qtyById.keys()] } }).select('name price salePrice isSoldOut stock');
   const byId = new Map(products.map((p) => [p._id.toString(), p]));
 
   const orderItems: IOrderItem[] = [];
@@ -30,7 +30,12 @@ export const buildOrderItems = async (requested: RequestedItem[]) => {
   for (const [id, quantity] of qtyById) {
     const product = byId.get(id);
     if (!product) throw new HttpError(400, 'One or more products are no longer available');
-    if (product.isSoldOut) throw new HttpError(400, `${product.name} is sold out`);
+    if (product.isSoldOut || product.stock <= 0) throw new HttpError(400, `${product.name} is sold out`);
+    // Checked here so customers hear about it before paying. Stock is only
+    // taken once the order is paid (see stock.ts).
+    if (quantity > product.stock) {
+      throw new HttpError(400, `Only ${product.stock} of ${product.name} left. Please lower the quantity.`);
+    }
     // Charge the active sale price when there is one
     const unitPrice = getEffectivePrice(product);
     totalAmount += unitPrice * quantity;
