@@ -34,8 +34,8 @@ export default function SettingsPage() {
       showNotification('New passwords do not match', 'error');
       return;
     }
-    if (pwForm.newPassword.length < 6) {
-      showNotification('Password must be at least 6 characters', 'error');
+    if (pwForm.newPassword.length < 8) {
+      showNotification('Password must be at least 8 characters', 'error');
       return;
     }
 
@@ -162,7 +162,7 @@ export default function SettingsPage() {
                 </button>
               </div>
               <div className="relative">
-                <input type={showNewPw ? 'text' : 'password'} placeholder="New Password (min 6 chars)"
+                <input type={showNewPw ? 'text' : 'password'} placeholder="New Password (min 8 chars)"
                   value={pwForm.newPassword} onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
                   className="w-full bg-brand-bg border border-brand-text/10 rounded-xl px-4 py-3 text-sm font-sans focus:outline-none focus:border-brand-accent pr-10" />
                 <button onClick={() => setShowNewPw(!showNewPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-brand-muted">
