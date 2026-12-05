@@ -23,7 +23,7 @@ interface AIChatProps {
   isOpen: boolean;
   onClose: () => void;
   userName?: string;
-  authToken?: string | null;
+  isSignedIn?: boolean;
   cartItems?: any[];
   wishlistItems?: any[];
 }
@@ -68,7 +68,7 @@ function extractSearchTerms(text: string): string {
 
 // ── Component ──────────────────────────────────────────────────────────────
 
-export default function AIChat({ isOpen, onClose, userName, authToken, cartItems = [], wishlistItems = [] }: AIChatProps) {
+export default function AIChat({ isOpen, onClose, userName, isSignedIn = false, cartItems = [], wishlistItems = [] }: AIChatProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
@@ -116,15 +116,13 @@ export default function AIChat({ isOpen, onClose, userName, authToken, cartItems
   }, []);
 
   const fetchOrders = useCallback(async () => {
-    if (!authToken) return null;
+    if (!isSignedIn) return null;
     try {
-      const res = await fetch(`${API_URL}/orders`, {
-        headers: { Authorization: `Bearer ${authToken}` }
-      });
+      const res = await fetch(`${API_URL}/orders`);
       if (res.ok) return await res.json();
     } catch (e) { console.error('Order fetch failed:', e); }
     return null;
-  }, [authToken]);
+  }, [isSignedIn]);
 
   // ── Response Generators ────────────────────────────────────────────────
 
@@ -168,7 +166,7 @@ export default function AIChat({ isOpen, onClose, userName, authToken, cartItems
       }
 
       case 'order_status': {
-        if (!authToken) {
+        if (!isSignedIn) {
           return { ...baseMsg, text: "To track your orders, you'll need to sign in first. Head to your Account page to log in, then come back and I'll help you track your order.", type: 'text' };
         }
         const orders = await fetchOrders();
@@ -266,7 +264,7 @@ export default function AIChat({ isOpen, onClose, userName, authToken, cartItems
         };
       }
     }
-  }, [userName, authToken, cartItems, searchProducts, fetchOrders]);
+  }, [userName, isSignedIn, cartItems, searchProducts, fetchOrders]);
 
   // ── Send Handler ─────────────────────────────────────────────────────
 

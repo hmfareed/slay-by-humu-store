@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { API_URL } from '@/src/lib/api';
+import { useAuth } from '@/src/context/AuthContext';
 import { Store, Truck, CreditCard, Bell, Save, Check, Loader2, Plus, X, Shield } from 'lucide-react';
 
 type SettingsTab = 'account' | 'store' | 'delivery' | 'payment' | 'notifications';
@@ -15,6 +16,7 @@ const TABS: { id: SettingsTab; label: string; icon: any; emoji: string }[] = [
 ];
 
 export default function AdminSettingsPage() {
+  const { refreshUser } = useAuth();
   const [activeTab, setActiveTab] = useState<SettingsTab>('account');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -47,10 +49,7 @@ export default function AdminSettingsPage() {
   useEffect(() => {
     const fetchProfile = async () => {
       try {
-        const token = localStorage.getItem('token');
-        const res = await fetch(`${API_URL}/users/me`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await fetch(`${API_URL}/users/me`);
         const data = await res.json();
         if (res.ok) {
           setAdminName(data.name);
@@ -68,10 +67,7 @@ export default function AdminSettingsPage() {
     const fetchSettings = async () => {
       setLoading(true);
       try {
-        const token = localStorage.getItem('token');
-        const res = await fetch(`${API_URL}/admin/settings`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await fetch(`${API_URL}/admin/settings`);
         const data = await res.json();
         if (res.ok) {
           setSettings(data);
@@ -88,15 +84,14 @@ export default function AdminSettingsPage() {
   const handleSaveProfile = async () => {
     setSaving(true);
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/users/me`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: adminName, email: adminEmail }),
       });
       if (res.ok) {
-        const data = await res.json();
-        if (data.token) localStorage.setItem('token', data.token);
+        // Show the new name and email everywhere straight away
+        await refreshUser();
         flashSaved();
       }
     } catch (error) {
@@ -114,10 +109,9 @@ export default function AdminSettingsPage() {
     setSaving(true);
     setPasswordMsg('');
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/users/me/password`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ currentPassword, newPassword }),
       });
       const data = await res.json();
@@ -138,10 +132,9 @@ export default function AdminSettingsPage() {
   const handleSaveSettings = async () => {
     setSaving(true);
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/admin/settings`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings),
       });
       if (res.ok) {

@@ -17,7 +17,7 @@ import {
   Search,
   MessageSquare
 } from 'lucide-react';
-import { decodeToken, isTokenExpired } from '@/src/lib/jwt';
+import { useAuth } from '@/src/context/AuthContext';
 
 const sidebarLinks = [
   { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
@@ -33,7 +33,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobile, setIsMobile] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const { user, isLoading, logout } = useAuth();
 
   useEffect(() => {
     // Check if window is below md breakpoint
@@ -52,38 +52,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  useEffect(() => {
-    // Authorization check
-    const token = localStorage.getItem('token');
-    if (!token) {
-      router.replace('/login');
-      return;
-    }
+  // The admin pages are hidden from non-admins here; every admin API route
+  // also checks the role on the server.
+  const isAdmin = !isLoading && user?.role === 'admin';
 
-    if (isTokenExpired(token)) {
-      console.warn('Admin token has expired. Redirecting to login.');
-      localStorage.removeItem('token');
-      router.replace('/login?expired=true');
-      return;
-    }
-    
-    try {
-      const user = decodeToken(token);
-      if (!user || user.role !== 'admin') {
-        router.replace('/'); // Not authorized
-      } else {
-        setIsAdmin(true);
-      }
-    } catch (e) {
-      console.error(e);
-      localStorage.removeItem('token');
-      router.replace('/login');
-    }
-  }, [router]);
+  useEffect(() => {
+    if (isLoading) return;
+    if (!user) router.replace('/login');
+    else if (user.role !== 'admin') router.replace('/'); // Not authorized
+  }, [isLoading, user, router]);
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    router.replace('/login');
+    logout();
   };
 
   if (!isAdmin) {

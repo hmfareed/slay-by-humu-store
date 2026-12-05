@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import axios from 'axios';
 import { API_URL } from '@/src/lib/api';
+import { hasSession } from '@/src/lib/session';
 import { getEffectivePrice } from '@/src/lib/pricing';
 
 const API_BAR_URL = API_URL;
@@ -41,7 +42,7 @@ export const useCartStore = create<CartStore>((set, get) => ({
   setItems: (items) => set({ items }),
 
   addItem: async (product) => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    const signedIn = hasSession();
     
     // Optimistic UI update
     set((state) => {
@@ -56,13 +57,11 @@ export const useCartStore = create<CartStore>((set, get) => ({
     });
 
     // Sync with backend if logged in
-    if (token) {
+    if (signedIn) {
       try {
         await axios.post(`${API_BAR_URL}/cart`, {
           productId: product._id,
           quantity: product.quantity || 1,
-        }, {
-          headers: { Authorization: `Bearer ${token}` }
         });
       } catch (error) {
         console.error('Failed to sync cart with backend:', error);
@@ -71,7 +70,7 @@ export const useCartStore = create<CartStore>((set, get) => ({
   },
 
   removeItem: async (productId: string) => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    const signedIn = hasSession();
 
     // Optimistic UI update
     set((state) => ({
@@ -79,11 +78,9 @@ export const useCartStore = create<CartStore>((set, get) => ({
     }));
 
     // Sync with backend if logged in
-    if (token) {
+    if (signedIn) {
       try {
-        await axios.delete(`${API_BAR_URL}/cart/${productId}`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+        await axios.delete(`${API_BAR_URL}/cart/${productId}`);
       } catch (error) {
         console.error('Failed to remove item from backend cart:', error);
       }
@@ -91,7 +88,7 @@ export const useCartStore = create<CartStore>((set, get) => ({
   },
 
   updateQuantity: async (productId: string, quantity: number) => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    const signedIn = hasSession();
 
     if (quantity <= 0) {
       await get().removeItem(productId);
@@ -111,12 +108,10 @@ export const useCartStore = create<CartStore>((set, get) => ({
     });
 
     // Sync with backend if logged in
-    if (token) {
+    if (signedIn) {
       try {
         await axios.put(`${API_BAR_URL}/cart/${productId}`, {
           quantity
-        }, {
-          headers: { Authorization: `Bearer ${token}` }
         });
       } catch (error) {
         console.error('Failed to update quantity on backend:', error);

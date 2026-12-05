@@ -13,7 +13,7 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 const API = API_URL;
 
 export default function SettingsPage() {
-  const { token, isLoggedIn } = useAuth();
+  const { isLoggedIn } = useAuth();
   const { showNotification } = useNotification();
   const { theme, setTheme } = useTheme();
   const { language, setLanguage, t } = useLanguage();
@@ -43,7 +43,7 @@ export default function SettingsPage() {
     try {
       const res = await fetch(`${API}/users/me/password`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ currentPassword: pwForm.currentPassword, newPassword: pwForm.newPassword }),
       });
       const data = await res.json();

@@ -5,6 +5,7 @@ import { API_URL } from '@/src/lib/api';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, Eye, UserX, UserCheck, Trash2, AlertCircle, RefreshCw, CheckCircle2, X } from 'lucide-react';
+import { hasSession, setCachedUser } from '@/src/lib/session';
 
 interface User {
   _id: string;
@@ -42,18 +43,15 @@ export default function AdminCustomersPage() {
     setLoading(true);
     setErrorMessage(null);
     try {
-      const token = localStorage.getItem('token');
-      if (!token) {
+      if (!hasSession()) {
         window.location.href = '/login';
         return;
       }
 
-      const res = await fetch(`${API_URL}/users`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch(`${API_URL}/users`);
 
       if (res.status === 401) {
-        localStorage.removeItem('token');
+        setCachedUser(null);
         setErrorMessage('Your session has expired. Redirecting to login...');
         setTimeout(() => {
           window.location.href = '/login?expired=true';
@@ -89,10 +87,8 @@ export default function AdminCustomersPage() {
   const handleToggleStatus = async (userId: string) => {
     setActionLoading(userId);
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/users/${userId}/status`, {
         method: 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         const data = await res.json();
@@ -112,10 +108,8 @@ export default function AdminCustomersPage() {
   const handleDeleteConfirmed = async (userId: string, name: string) => {
     setIsDeletingUser(true);
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/users/${userId}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         setUsers(users.filter(u => u._id !== userId));

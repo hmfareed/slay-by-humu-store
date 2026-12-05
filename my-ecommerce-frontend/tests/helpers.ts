@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import { User } from '@/src/server/models';
-import { generateToken } from '@/src/server/auth';
+import { SESSION_COOKIE, generateToken } from '@/src/server/auth';
 
 type Handler = (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Response | Promise<Response>;
 
@@ -9,7 +9,10 @@ export type CallOptions = {
   body?: unknown;
   form?: FormData;
   rawBody?: string;
+  /** Sent as an Authorization: Bearer header (how API clients authenticate). */
   token?: string;
+  /** Sent as the browser's session cookie. Writes also need a same-site `origin` header. */
+  session?: string;
   headers?: Record<string, string>;
   params?: Record<string, string>;
   /** Client IP for rate limiting; a random one by default so limits don't leak between tests. */
@@ -33,6 +36,7 @@ export async function call<T = any>(
   const headers = new Headers(options.headers);
   headers.set('x-forwarded-for', options.ip ?? randomIp());
   if (options.token) headers.set('authorization', `Bearer ${options.token}`);
+  if (options.session) headers.set('cookie', `${SESSION_COOKIE}=${options.session}`);
 
   let body: BodyInit | undefined;
   if (options.form) {
@@ -55,6 +59,19 @@ export async function call<T = any>(
     // not JSON
   }
   return { status: res.status, data: data as T, headers: res.headers };
+}
+
+// The session cookie a response set: its value and attributes (lower-cased names).
+export function sessionCookie(res: ApiResult): { value: string; attributes: Record<string, string> } | null {
+  const header = res.headers.getSetCookie().find((c) => c.startsWith(`${SESSION_COOKIE}=`));
+  if (!header) return null;
+  const [pair, ...attrs] = header.split(';').map((p) => p.trim());
+  const attributes: Record<string, string> = {};
+  for (const attr of attrs) {
+    const [key, ...rest] = attr.split('=');
+    attributes[key.toLowerCase()] = rest.join('=') || 'true';
+  }
+  return { value: decodeURIComponent(pair.slice(SESSION_COOKIE.length + 1)), attributes };
 }
 
 let counter = 0;

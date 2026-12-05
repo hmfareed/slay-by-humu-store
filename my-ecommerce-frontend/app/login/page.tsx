@@ -95,11 +95,12 @@ export default function LoginPage() {
           clearWishlist();
         }
 
-        login(data.token, { _id: data._id, name: data.name, email: data.email, role: data.role || 'user' });
+        // The server has set the session cookie; keep the account's profile for the UI
+        login({ _id: data._id, name: data.name, email: data.email, role: data.role || 'user', avatar: data.avatar });
 
         // Link the guest order the customer explicitly chose to save
         if (claimOrderId) {
-          const linked = await claimGuestOrder(data.token, claimOrderId);
+          const linked = await claimGuestOrder(claimOrderId);
           showNotification(
             linked ? 'Your order has been saved to your account.' : 'Signed in, but we could not link that order.',
             linked ? 'success' : 'info'

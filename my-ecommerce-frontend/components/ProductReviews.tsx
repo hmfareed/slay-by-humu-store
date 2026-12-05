@@ -99,12 +99,8 @@ export default function ProductReviews({ productId }: { productId: string }) {
       formData.append('comment', comment);
       images.forEach(img => formData.append('images', img));
 
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/reviews/${productId}`, {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        },
         body: formData
       });
 

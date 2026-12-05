@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { call, createUser } from './helpers';
+import { call, createUser, sessionCookie } from './helpers';
 import * as register from '@/app/api/users/register/route';
 import * as login from '@/app/api/users/login/route';
 import * as me from '@/app/api/users/me/route';
@@ -14,11 +14,12 @@ const signUp = (email: string, extra: Record<string, unknown> = {}) =>
   });
 
 describe('registration and login', () => {
-  it('registers a new account and returns a token', async () => {
+  it('registers a new account and starts a session', async () => {
     const res = await signUp('ama@example.com', { phone: '0241234567' });
     expect(res.status).toBe(201);
     expect(res.data).toMatchObject({ name: 'Ama', email: 'ama@example.com', role: 'user' });
-    expect(res.data.token).toEqual(expect.any(String));
+    expect(res.data.token).toBeUndefined();
+    expect(sessionCookie(res)?.value).toEqual(expect.any(String));
   });
 
   it('rejects bad input', async () => {
@@ -94,7 +95,7 @@ describe('profile', () => {
 
   it('changes the password only with the current one', async () => {
     const reg = await signUp('yaw@example.com');
-    const token = reg.data.token;
+    const token = sessionCookie(reg)!.value;
     const wrong = await call(password.PUT, 'PUT', '/api/users/me/password', {
       token,
       body: { currentPassword: 'nope', newPassword: 'newpassword1' },

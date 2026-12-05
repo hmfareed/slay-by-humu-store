@@ -38,7 +38,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; 
 };
 
 export default function OrdersPage() {
-  const { token, isLoggedIn, isLoading: authLoading } = useAuth();
+  const { isLoggedIn, isLoading: authLoading } = useAuth();
   const { showNotification } = useNotification();
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
@@ -53,16 +53,14 @@ export default function OrdersPage() {
       router.push('/login');
       return;
     }
-    if (token) fetchOrders();
-  }, [token, authLoading]);
+    if (isLoggedIn) fetchOrders();
+  }, [isLoggedIn, authLoading]);
 
   const fetchOrders = async () => {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`${API}/orders`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch(`${API}/orders`);
       if (res.ok) {
         setOrders(await res.json());
       } else {
@@ -81,7 +79,6 @@ export default function OrdersPage() {
     try {
       const res = await fetch(`${API}/orders/${orderId}/cancel`, {
         method: 'PUT',
-        headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
         showNotification('Order successfully cancelled', 'success');

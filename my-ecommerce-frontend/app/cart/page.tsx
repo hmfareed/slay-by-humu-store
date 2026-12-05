@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Minus, Plus, Trash2, ShoppingBag, ArrowRight } from 'lucide-react';
 import { useNotification } from '@/src/context/NotificationContext';
 import { API_URL } from '@/src/lib/api';
+import { hasSession } from '@/src/lib/session';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
 
@@ -27,12 +28,9 @@ export default function CartPage() {
     setMounted(true);
     // Sync from backend if logged in and local cart is empty
     const sync = async () => {
-      const token = localStorage.getItem('token');
-      if (token && items.length === 0) {
+      if (hasSession() && items.length === 0) {
         try {
-          const res = await fetch(`${API_URL}/cart`, {
-            headers: { Authorization: `Bearer ${token}` },
-          });
+          const res = await fetch(`${API_URL}/cart`);
           if (res.ok) {
             const data = await res.json();
             if (data.items?.length > 0) setItems(data.items);

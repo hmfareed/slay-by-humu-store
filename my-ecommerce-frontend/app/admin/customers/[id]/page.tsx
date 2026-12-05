@@ -44,10 +44,7 @@ export default function CustomerProfilePage() {
   useEffect(() => {
     const fetchUser = async () => {
       try {
-        const token = localStorage.getItem('token');
-        const res = await fetch(`${API_URL}/users/${id}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await fetch(`${API_URL}/users/${id}`);
         const data = await res.json();
         if (res.ok) setUser(data);
       } catch (error) {
@@ -63,10 +60,8 @@ export default function CustomerProfilePage() {
     if (!user) return;
     setActionLoading(true);
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/users/${user._id}/status`, {
         method: 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         const data = await res.json();
@@ -87,10 +82,8 @@ export default function CustomerProfilePage() {
     if (!user) return;
     setActionLoading(true);
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/users/${user._id}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         setShowDeleteConfirm(false);

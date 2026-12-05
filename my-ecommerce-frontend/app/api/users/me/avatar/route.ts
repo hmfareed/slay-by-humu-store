@@ -1,5 +1,5 @@
 import { handler, json, fail, readForm } from '@/src/server/http';
-import { generateToken, requireUser } from '@/src/server/auth';
+import { publicUser, requireUser } from '@/src/server/auth';
 import { uploadImage } from '@/src/server/cloudinary';
 import { User } from '@/src/server/models';
 
@@ -20,12 +20,5 @@ export const PUT = handler(async (req) => {
   });
   await user.save();
 
-  return json({
-    _id: user.id,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    avatar: user.avatar,
-    token: generateToken(user),
-  });
+  return json(publicUser(user));
 });

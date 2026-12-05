@@ -33,13 +33,13 @@ function removeGuestOrder(token: string) {
 // Explicitly attach ONE guest order (chosen by the customer) to the logged-in account.
 // Deliberately not automatic: on a shared device another person's login must not
 // absorb someone else's guest orders.
-export async function claimGuestOrder(authToken: string, orderId: string): Promise<boolean> {
+export async function claimGuestOrder(orderId: string): Promise<boolean> {
   const ref = findGuestOrder(orderId);
   if (!ref) return false;
   try {
     const res = await fetch(`${API_URL}/orders/claim`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: ref.token }),
     });
     if (res.ok) removeGuestOrder(ref.token);

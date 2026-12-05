@@ -20,6 +20,7 @@ import {
   CheckCircle2 
 } from 'lucide-react';
 import ProductThumbnail from '@/components/admin/ProductThumbnail';
+import { hasSession, setCachedUser } from '@/src/lib/session';
 
 interface Order {
   _id: string;
@@ -70,8 +71,7 @@ export default function AdminOrdersPage() {
     setLoading(true);
     setErrorMessage(null);
     try {
-      const token = localStorage.getItem('token');
-      if (!token) {
+      if (!hasSession()) {
         window.location.href = '/login';
         return;
       }
@@ -81,12 +81,10 @@ export default function AdminOrdersPage() {
       if (fromDate) params.append('fromDate', fromDate);
       if (toDate) params.append('toDate', toDate);
 
-      const res = await fetch(`${API_URL}/orders/all?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch(`${API_URL}/orders/all?${params.toString()}`);
 
       if (res.status === 401) {
-        localStorage.removeItem('token');
+        setCachedUser(null);
         setErrorMessage('Your session has expired. Redirecting to login...');
         setTimeout(() => {
           window.location.href = '/login?expired=true';
@@ -122,12 +120,10 @@ export default function AdminOrdersPage() {
   const handleStatusChange = async (orderId: string, newStatus: string) => {
     setUpdatingId(orderId);
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/orders/${orderId}/status`, {
         method: 'PUT',
         headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({ status: newStatus }),
       });
@@ -155,10 +151,8 @@ export default function AdminOrdersPage() {
   const handleCancelOrder = async (orderId: string) => {
     setUpdatingId(orderId);
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/orders/${orderId}/cancel`, {
         method: 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         setOrders(orders.map(o => o._id === orderId ? { ...o, status: 'cancelled' } : o));
@@ -182,10 +176,8 @@ export default function AdminOrdersPage() {
   const handleDeleteSingleOrder = async (orderId: string) => {
     setIsDeletingOrder(true);
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/orders/${orderId}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` }
       });
 
       const data = await res.json();
@@ -210,10 +202,8 @@ export default function AdminOrdersPage() {
   const handlePurgeAllConfirm = async () => {
     setIsPurgingAll(true);
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/orders/all`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
         setOrders([]);

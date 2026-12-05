@@ -1,10 +1,11 @@
 import { create } from 'zustand';
 import axios from 'axios';
 import { API_URL } from '@/src/lib/api';
+import { hasSession } from '@/src/lib/session';
 
 const API_BAR_URL = API_URL;
 
-interface WishlistProduct {
+export interface WishlistProduct {
   _id: string;
   name: string;
   price: number;
@@ -29,7 +30,7 @@ export const useWishlistStore = create<WishlistStore>((set, get) => ({
   setItems: (items) => set({ items }),
 
   addItem: async (product) => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    const signedIn = hasSession();
 
     // Optimistic UI update
     set((state) => {
@@ -38,11 +39,9 @@ export const useWishlistStore = create<WishlistStore>((set, get) => ({
     });
 
     // Sync with backend if logged in
-    if (token) {
+    if (signedIn) {
       try {
-        await axios.post(`${API_BAR_URL}/wishlist`, { productId: product._id }, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+        await axios.post(`${API_BAR_URL}/wishlist`, { productId: product._id });
       } catch (error) {
         console.error('Failed to sync wishlist to database', error);
       }
@@ -50,18 +49,16 @@ export const useWishlistStore = create<WishlistStore>((set, get) => ({
   },
 
   removeItem: async (productId) => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    const signedIn = hasSession();
 
     // Optimistic clean
     set((state) => ({
       items: state.items.filter((item) => item._id !== productId),
     }));
 
-    if (token) {
+    if (signedIn) {
       try {
-        await axios.delete(`${API_BAR_URL}/wishlist/${productId}`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+        await axios.delete(`${API_BAR_URL}/wishlist/${productId}`);
       } catch (error) {
         console.error('Failed to remove from database wishlist', error);
       }

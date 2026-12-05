@@ -116,10 +116,7 @@ export default function AdminProductsPage() {
   const fetchProducts = async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('token');
-      const res = await fetch(`${API_URL}/products`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch(`${API_URL}/products`);
       const data = await res.json();
       setProducts(Array.isArray(data) ? data : []);
     } catch (error) {
@@ -158,12 +155,10 @@ export default function AdminProductsPage() {
       prev.map(p => (p._id === id ? { ...p, isSoldOut: newStatus } : p))
     );
 
-    const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/products/${id}/toggle-sold-out`, {
         method: 'PATCH',
         headers: {
-          Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
       });
@@ -207,7 +202,6 @@ export default function AdminProductsPage() {
     setUploading(true);
     setMessage('');
 
-    const token = localStorage.getItem('token');
     const data = new FormData();
     data.append('name', formData.name);
     data.append('description', formData.description);
@@ -236,7 +230,6 @@ export default function AdminProductsPage() {
 
       const res = await fetch(url, {
         method,
-        headers: { Authorization: `Bearer ${token}` },
         body: data,
       });
 
@@ -282,11 +275,9 @@ export default function AdminProductsPage() {
 
   const handleDeleteConfirmed = async (id: string, name: string) => {
     setIsDeletingProduct(true);
-    const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/products/${id}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         setProducts(prev => prev.filter(p => p._id !== id));

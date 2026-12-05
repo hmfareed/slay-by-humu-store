@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
-import { handler, json, fail, readJson } from '@/src/server/http';
+import { handler, fail, readJson } from '@/src/server/http';
 import { rateLimit } from '@/src/server/rateLimit';
-import { generateToken } from '@/src/server/auth';
+import { sessionResponse } from '@/src/server/auth';
 import { User } from '@/src/server/models';
 import { EMAIL_COLLATION, normalizeEmail } from '@/src/server/users';
 
@@ -30,5 +30,5 @@ export const POST = handler(async (req) => {
   const isMatch = await bcrypt.compare(password, user.password);
   if (!isMatch) return fail(400, 'Invalid email or password');
 
-  return json({ _id: user._id, name: user.name, email: user.email, role: user.role, token: generateToken(user) });
+  return sessionResponse(user);
 });

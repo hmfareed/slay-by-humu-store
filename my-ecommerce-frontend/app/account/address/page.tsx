@@ -24,7 +24,7 @@ interface Address {
 const emptyForm = { name: '', phone: '', region: '', city: '', street: '', gpsAddress: '', isDefault: false };
 
 export default function AddressPage() {
-  const { token, isLoggedIn, isLoading: authLoading } = useAuth();
+  const { isLoggedIn, isLoading: authLoading } = useAuth();
   const { showNotification } = useNotification();
   const router = useRouter();
 
@@ -37,13 +37,13 @@ export default function AddressPage() {
 
   useEffect(() => {
     if (!authLoading && !isLoggedIn) { router.push('/login'); return; }
-    if (token) fetchAddresses();
-  }, [token, authLoading]);
+    if (isLoggedIn) fetchAddresses();
+  }, [isLoggedIn, authLoading]);
 
   const fetchAddresses = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API}/addresses`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch(`${API}/addresses`);
       if (res.ok) setAddresses(await res.json());
     } catch { /* silent */ }
     finally { setLoading(false); }
@@ -60,7 +60,7 @@ export default function AddressPage() {
       const method = editingId ? 'PUT' : 'POST';
       const res = await fetch(url, {
         method,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(form),
       });
       if (res.ok) {
@@ -82,7 +82,6 @@ export default function AddressPage() {
     try {
       const res = await fetch(`${API}/addresses/${id}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         showNotification('Address deleted', 'info');
@@ -97,7 +96,6 @@ export default function AddressPage() {
     try {
       const res = await fetch(`${API}/addresses/${id}/default`, {
         method: 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         showNotification('Default address updated', 'success');
