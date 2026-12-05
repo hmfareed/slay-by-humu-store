@@ -20,7 +20,7 @@ export default function TrackOrderPage() {
       const res = await fetch(`${API_URL}/orders/track`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderNumber: orderNumber.trim(), email: email.trim() }),
+        body: JSON.stringify({ orderNumber: orderNumber.trim(), contact: email.trim() }),
       });
       const data = await res.json();
       if (res.ok) setOrder(data);
@@ -61,7 +61,7 @@ export default function TrackOrderPage() {
             <div>
               <h1 className="text-3xl font-serif font-bold tracking-tight mb-2">Track your order</h1>
               <p className="text-sm text-brand-muted">
-                Checked out as a guest? Enter the order number from your confirmation and the email you used.
+                Checked out as a guest? Enter the order number from your confirmation and the email or phone number you used.
                 Have an account? <Link href="/login?redirect=/account/orders" className="text-brand-accent hover:underline">Log in</Link> instead.
               </p>
             </div>
@@ -80,16 +80,15 @@ export default function TrackOrderPage() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <label htmlFor="order-email" className="text-xs font-medium tracking-widest uppercase text-brand-muted">Email</label>
+              <label htmlFor="order-email" className="text-xs font-medium tracking-widest uppercase text-brand-muted">Email or phone number</label>
               <input
                 id="order-email"
-                type="email"
-                inputMode="email"
+                type="text"
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className={inputClass}
-                placeholder="you@example.com"
+                placeholder="you@example.com or 024 123 4567"
                 required
               />
             </div>

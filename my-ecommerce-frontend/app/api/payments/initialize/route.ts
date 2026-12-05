@@ -3,7 +3,7 @@ import { rateLimit } from '@/src/server/rateLimit';
 import { optionalUser } from '@/src/server/auth';
 import { Order, User } from '@/src/server/models';
 import { tokenMatches } from '@/src/server/orderAccess';
-import { PAYSTACK_RATE, PaystackError, paystackRequest } from '@/src/server/paystack';
+import { PAYSTACK_RATE, PaystackError, paystackRequest, placeholderPayerEmail } from '@/src/server/paystack';
 
 const paymentLimiter = rateLimit({ name: 'payment', windowMs: 15 * 60 * 1000, max: 30, message: 'Too many payment attempts. Please try again later.' });
 
@@ -53,18 +53,21 @@ export const POST = handler(async (req) => {
     order.processingFee = processingFee;
     order.chargedAmount = chargedAmount;
 
-    // The payer is the account holder or the guest contact
-    let payerEmail: string | undefined;
-    let payerName: string | undefined;
-    if (isOwner) {
+    // The payer's details as given at checkout. Orders from before checkout kept
+    // a copy fall back to the account or the guest contact.
+    let payerEmail = order.contact?.email || '';
+    let payerName = order.contact?.name || '';
+    if (isOwner && (!payerEmail || !payerName)) {
       const account = await User.findById(userId).select('email name');
       if (!account) return fail(404, 'User not found');
-      payerEmail = account.email;
-      payerName = account.name;
-    } else {
-      payerEmail = order.guest?.email;
-      payerName = order.guest?.name;
+      payerEmail ||= account.email;
+      payerName ||= account.name;
+    } else if (!isOwner) {
+      payerEmail ||= order.guest?.email || '';
+      payerName ||= order.guest?.name || '';
     }
+    // Email is optional at checkout, but Paystack requires one
+    if (!payerEmail) payerEmail = placeholderPayerEmail(order.orderNumber || String(orderId));
 
     const { authorization_url, access_code, reference } = await paystackRequest<{
       authorization_url: string;

@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { call, createUser } from './helpers';
-import { Order, Product } from '@/src/server/models';
+import { Address, Order, Product, User } from '@/src/server/models';
+import * as me from '@/app/api/users/me/route';
 import * as cart from '@/app/api/cart/route';
 import * as orders from '@/app/api/orders/route';
 import * as allOrders from '@/app/api/orders/all/route';
@@ -15,7 +16,7 @@ import * as initialize from '@/app/api/payments/initialize/route';
 import * as verify from '@/app/api/payments/verify/[reference]/route';
 import * as webhook from '@/app/api/payments/webhook/route';
 
-const ship = { address: '1 Main St', city: 'Accra', country: 'Ghana', postalCode: '00233', phoneNumber: '0241234567' };
+const ship = { address: '1 Main St', city: 'Accra', region: 'Greater Accra', country: 'Ghana', postalCode: '00233', phoneNumber: '0241234567' };
 const guest = { name: 'Guest', email: 'Guest@Example.com', phone: '0241234567' };
 
 let wig: string; // 500, on sale for 400
@@ -85,6 +86,148 @@ describe('placing orders', () => {
     const gone = await placeGuestOrder([{ product: soldOut, quantity: 1 }]);
     expect(gone.status).toBe(400);
     expect(gone.data.message).toContain('sold out');
+  });
+});
+
+describe('checkout details', () => {
+  const placeAs = (token: string | undefined, body: Record<string, unknown>) =>
+    call(orders.POST, 'POST', '/api/orders', { token, body: { items: [{ product: bob, quantity: 1 }], ...body } });
+
+  const delivery = { address: '12 Oxford St, Osu', city: 'Accra', region: 'Greater Accra', deliveryInstructions: 'Call at the gate' };
+
+  it('fills a signed-in customer’s blanks from their account and keeps a snapshot', async () => {
+    const { id, token, user } = await createUser({ name: 'Ama Mensah' });
+    await User.updateOne({ _id: id }, { phone: '0241112222' });
+
+    const res = await placeAs(token, { shippingAddress: delivery });
+    expect(res.status).toBe(201);
+    expect(res.data.order.user).toBe(id);
+    expect(res.data.order.contact).toEqual({ name: 'Ama Mensah', email: user.email, phone: '0241112222' });
+    expect(res.data.order.shippingAddress).toMatchObject({
+      ...delivery,
+      country: 'Ghana',
+      phoneNumber: '0241112222',
+    });
+
+    // Editing the profile afterwards leaves the order as it was placed
+    expect((await call(me.PUT, 'PUT', '/api/users/me', { token, body: { name: 'Ama Owusu', phone: '0200000000' } })).status).toBe(200);
+    const stored = await Order.findById(res.data.order._id).lean();
+    expect(stored?.contact).toMatchObject({ name: 'Ama Mensah', phone: '0241112222' });
+  });
+
+  it('uses details edited at checkout over the account, without changing the account', async () => {
+    const { id, token } = await createUser({ name: 'Ama Mensah' });
+    const res = await placeAs(token, {
+      contact: { name: 'Ama M.', email: 'ama.new@example.com', phone: '+233 24 999 8888' },
+      shippingAddress: delivery,
+    });
+    expect(res.status).toBe(201);
+    expect(res.data.order.contact).toEqual({ name: 'Ama M.', email: 'ama.new@example.com', phone: '+233 24 999 8888' });
+    expect(res.data.profile).toBeUndefined();
+    const account = await User.findById(id).lean();
+    expect(account).toMatchObject({ name: 'Ama Mensah', phone: '' });
+  });
+
+  it('rejects missing or invalid details with field errors, for guests and accounts', async () => {
+    const { token } = await createUser(); // no phone on the account
+    const noPhone = await placeAs(token, { shippingAddress: delivery });
+    expect(noPhone.status).toBe(400);
+    expect(noPhone.data.errors).toEqual({ phone: expect.any(String) });
+
+    const guestRes = await placeAs(undefined, {
+      contact: { name: '', email: 'not-an-email', phone: '12' },
+      shippingAddress: { address: '', city: 'Accra', region: 'Narnia' },
+    });
+    expect(guestRes.status).toBe(400);
+    expect(Object.keys(guestRes.data.errors).sort()).toEqual(['address', 'email', 'name', 'phone', 'region']);
+  });
+
+  it('accepts a guest with only a phone number, who can pay and track by phone', async () => {
+    const placed = await placeAs(undefined, {
+      contact: { name: 'Kofi', phone: '024 555 6666' },
+      shippingAddress: { ...delivery, region: 'greater accra region' },
+    });
+    expect(placed.status).toBe(201);
+    expect(placed.data.order.isGuest).toBe(true);
+    expect(placed.data.order.shippingAddress.region).toBe('Greater Accra');
+    expect(placed.data.order.guest).toMatchObject({ name: 'Kofi', phone: '024 555 6666' });
+    expect(placed.data.order.guest.email).toBeUndefined();
+    expect(placed.data.guestToken).toMatch(/^[a-f0-9]{64}$/);
+
+    const fetchMock = stubPaystack({ authorization_url: 'https://checkout.paystack.com/x', access_code: 'ac', reference: 'ref-p' });
+    const pay = await call(initialize.POST, 'POST', '/api/payments/initialize', {
+      body: { orderId: placed.data.order._id, guestToken: placed.data.guestToken },
+    });
+    expect(pay.status).toBe(200);
+    const sent = JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    expect(sent.email).toBe(`${placed.data.order.orderNumber.toLowerCase()}@guest.slaybyhumu.com`);
+    expect(sent.metadata.customerName).toBe('Kofi');
+
+    const lookup = (contact: string) =>
+      call(track.POST, 'POST', '/api/orders/track', { body: { orderNumber: placed.data.order.orderNumber, contact } });
+    expect((await lookup('+233245556666')).status).toBe(200);
+    expect((await lookup('0245556667')).status).toBe(404);
+    expect((await lookup('kofi@example.com')).status).toBe(404);
+  });
+
+  it('pays with the email given at checkout for a signed-in customer', async () => {
+    const { token } = await createUser();
+    const placed = await placeAs(token, {
+      contact: { name: 'Ama', email: 'receipts@example.com', phone: '0241234567' },
+      shippingAddress: delivery,
+    });
+    const fetchMock = stubPaystack({ authorization_url: 'https://checkout.paystack.com/x', access_code: 'ac', reference: 'ref-u' });
+    const pay = await call(initialize.POST, 'POST', '/api/payments/initialize', { token, body: { orderId: placed.data.order._id } });
+    expect(pay.status).toBe(200);
+    const sent = JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    expect(sent.email).toBe('receipts@example.com');
+  });
+
+  it('saves checkout details to the profile only when asked', async () => {
+    const { id, token } = await createUser({ name: 'Ama' });
+    const contact = { name: 'Ama Mensah', email: '', phone: '0241234567' };
+
+    const first = await placeAs(token, { contact, shippingAddress: delivery, saveToProfile: true });
+    expect(first.data.profile).toEqual({ saved: true });
+    expect(await User.findById(id).lean()).toMatchObject({ name: 'Ama Mensah', phone: '0241234567' });
+    const [created] = await Address.find({ user: id }).lean();
+    expect(created).toMatchObject({ street: '12 Oxford St, Osu', city: 'Accra', region: 'Greater Accra', isDefault: true });
+
+    // Editing the address it started from updates that address in place
+    const moved = { ...delivery, address: '4 Ring Rd', city: 'Kumasi', region: 'Ashanti' };
+    await placeAs(token, { contact, shippingAddress: moved, saveToProfile: true, addressId: String(created._id) });
+    const after = await Address.find({ user: id }).lean();
+    expect(after).toHaveLength(1);
+    expect(after[0]).toMatchObject({ street: '4 Ring Rd', city: 'Kumasi', region: 'Ashanti' });
+
+    // Without the option, nothing on the account changes
+    await placeAs(token, { contact: { ...contact, name: 'Someone Else' }, shippingAddress: delivery });
+    expect((await User.findById(id).lean())?.name).toBe('Ama Mensah');
+  });
+
+  it('does not take an email that belongs to another account, or save another user’s address', async () => {
+    const other = await createUser();
+    const { id, token, user } = await createUser();
+    const otherAddress = await Address.create({ user: other.id, name: 'O', phone: '0240000000', region: 'Volta', city: 'Ho', street: 'x' });
+
+    const res = await placeAs(token, {
+      contact: { name: 'Me', email: other.user.email, phone: '0241234567' },
+      shippingAddress: delivery,
+      saveToProfile: true,
+      addressId: String(otherAddress._id),
+    });
+    expect(res.status).toBe(201);
+    expect(res.data.profile.saved).toBe(true);
+    expect(res.data.profile.message).toMatch(/another account/);
+    expect((await User.findById(id).lean())?.email).toBe(user.email);
+    expect(await Address.findById(otherAddress._id).lean()).toMatchObject({ street: 'x', city: 'Ho' });
+    expect(await Address.countDocuments({ user: id })).toBe(1);
+  });
+
+  it('ignores the profile option for guests', async () => {
+    const res = await placeAs(undefined, { contact: guest, shippingAddress: delivery, saveToProfile: true });
+    expect(res.status).toBe(201);
+    expect(res.data.profile).toBeUndefined();
   });
 });
 

@@ -23,7 +23,7 @@ interface Order {
   totalAmount: number;
   status: string;
   paymentStatus?: string;
-  shippingAddress: { address: string; city: string; country: string; postalCode: string };
+  shippingAddress: { address: string; city: string; region?: string; country: string; postalCode?: string };
   createdAt: string;
 }
 
@@ -316,7 +316,7 @@ export default function OrdersPage() {
                       {/* Shipping */}
                       <div className="bg-brand-bg rounded-xl p-3 text-xs font-sans text-brand-muted mb-4">
                         <span className="font-semibold text-brand-text">Ship to:</span>{' '}
-                        {order.shippingAddress.address}, {order.shippingAddress.city}, {order.shippingAddress.country}
+                        {[order.shippingAddress.address, order.shippingAddress.city, order.shippingAddress.region, order.shippingAddress.country].filter(Boolean).join(', ')}
                       </div>
 
                     </div>

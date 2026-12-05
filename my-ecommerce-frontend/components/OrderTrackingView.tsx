@@ -13,7 +13,7 @@ export type TrackedOrder = {
   chargedAmount?: number;
   isClaimed?: boolean;
   createdAt: string;
-  shippingAddress?: { address: string; city: string; country: string; postalCode: string };
+  shippingAddress?: { address: string; city: string; region?: string; country: string; postalCode?: string; deliveryInstructions?: string };
   items: { quantity: number; price: number; product: { _id: string; name: string; images?: string[] } | null }[];
 };
 
@@ -95,7 +95,10 @@ export default function OrderTrackingView({ order, claimHref }: { order: Tracked
         <div className="text-sm mb-8">
           <p className="text-xs tracking-widest uppercase text-brand-muted mb-2">Delivering to</p>
           <p>{order.shippingAddress.address}</p>
-          <p>{order.shippingAddress.city}, {order.shippingAddress.country}</p>
+          <p>{[order.shippingAddress.city, order.shippingAddress.region, order.shippingAddress.country].filter(Boolean).join(', ')}</p>
+          {order.shippingAddress.deliveryInstructions && (
+            <p className="text-brand-muted mt-1 whitespace-pre-line">{order.shippingAddress.deliveryInstructions}</p>
+          )}
         </div>
       )}
 

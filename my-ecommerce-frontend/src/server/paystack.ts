@@ -9,6 +9,12 @@ export const getPaystackSecret = () => (process.env.PAYSTACK_SECRET_KEY || '').t
 // Paystack Ghana charges 1.95% per transaction (no flat fee for GHS).
 export const PAYSTACK_RATE = 0.0195;
 
+// Paystack needs an email for every transaction, but customers may check out
+// with only a phone number. Those payments use a unique address on a store
+// subdomain that receives no mail, so no one else gets the receipt.
+export const placeholderPayerEmail = (orderRef: string) =>
+  `${orderRef.toLowerCase().replace(/[^a-z0-9-]/g, '') || 'order'}@guest.slaybyhumu.com`;
+
 export class PaystackError extends Error {
   data: unknown;
   constructor(message: string, data: unknown) {
