@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Slay by Humu — How the store works</title>
+<style>
+@font-face { font-family: 'Playfair'; src: url(assets/playfair.woff2) format('woff2'); font-weight: 400 900; }
+@font-face { font-family: 'Inter'; src: url(assets/inter.woff2) format('woff2'); font-weight: 100 900; }
+:root { --gold: #C5A059; --gold2: #E6CB8F; --pink: #E9A8C4; --ink: #F5F1EA; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+#stage { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden; background: #070707; font-family: 'Inter', 'Segoe UI', sans-serif; color: var(--ink); }
+#stage > * { position: absolute; }
+.abs { position: absolute; }
+canvas#bg { left: 0; top: 0; width: 1920px; height: 1080px; }
+
+/* Intro / outro logo */
+.logo { left: 50%; top: 50%; width: 1100px; height: 733px; margin: -366px 0 0 -550px; }
+.logo img { width: 100%; height: 100%; display: block;
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 62%, transparent 100%); }
+.shine { position: absolute; inset: 0; mix-blend-mode: color-dodge; pointer-events: none;
+  background: linear-gradient(105deg, transparent 0%, transparent 40%, rgba(255,236,190,.85) 50%, transparent 60%, transparent 100%);
+  background-size: 300% 100%; }
+.tagline { left: 0; width: 1920px; top: 912px; text-align: center; font: 500 22px 'Inter', 'Segoe UI'; letter-spacing: .42em; text-transform: uppercase; color: rgba(245,241,234,.72); }
+.tagline b { color: var(--gold); font-weight: 600; }
+
+/* Chapter titles */
+.chap { left: 0; top: 0; transform-origin: 0 0; display: flex; align-items: center; gap: 34px; white-space: nowrap; }
+.chap .num { font: italic 700 168px/1 'Playfair'; background: linear-gradient(160deg, #F3DDA6 0%, #C5A059 45%, #8A6A2F 100%); -webkit-background-clip: text; color: transparent; padding: 0 10px 10px 0; }
+.chap .lab { font: 600 22px 'Inter', 'Segoe UI'; letter-spacing: .42em; text-transform: uppercase; color: var(--gold); margin-bottom: 12px; }
+.chap .head { font: 600 84px/1.04 'Playfair'; color: var(--ink); letter-spacing: -.01em; }
+.chap .w { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: 8px; margin-bottom: -8px; }
+.chap .wi { display: inline-block; }
+
+/* Browser window */
+#win { left: 288px; top: 150px; width: 1344px; height: 880px; border-radius: 16px; overflow: hidden; background: #0f0f0f; transform-origin: 672px 440px;
+  box-shadow: 0 50px 140px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.07), 0 0 120px rgba(197,160,89,.10); }
+.bar { position: absolute; left: 0; top: 0; width: 100%; height: 40px; background: #171717; border-bottom: 1px solid rgba(255,255,255,.06); }
+.dots { position: absolute; left: 18px; top: 14px; display: flex; gap: 8px; }
+.dots i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.url { position: absolute; left: 50%; top: 7px; width: 440px; margin-left: -220px; height: 26px; border-radius: 13px; background: #0b0b0b; border: 1px solid rgba(255,255,255,.05);
+  font: 500 13px/24px 'Inter', 'Segoe UI'; color: rgba(245,241,234,.62); text-align: center; letter-spacing: .01em; }
+.url svg { width: 11px; height: 11px; vertical-align: -1px; margin-right: 7px; }
+.vp { position: absolute; left: 0; top: 40px; width: 1344px; height: 840px; overflow: hidden; background: #0f0f0f; }
+.cam { position: absolute; left: 0; top: 0; width: 1440px; height: 900px; transform-origin: 0 0; }
+.layer { position: absolute; overflow: hidden; }
+.layer img { position: absolute; display: block; }
+.dim { position: absolute; inset: 0; background: #070707; }
+
+/* Phone */
+#phone { left: 0; top: 0; width: 387px; height: 845px; border-radius: 62px; background: #050505; transform-origin: 50% 50%;
+  box-shadow: 0 0 0 2px #2b2b2b, 0 0 0 7px #121212, 0 0 0 8px #3a3a3a, 0 60px 140px rgba(0,0,0,.7), 0 0 120px rgba(197,160,89,.12); }
+#phone .screen { position: absolute; left: 14px; top: 14px; width: 390px; height: 888px; transform: scale(.92); transform-origin: 0 0; border-radius: 52px; overflow: hidden; background: #0f0f0f; }
+.status { position: absolute; left: 0; top: 0; width: 390px; height: 44px; background: #0f0f0f; font: 600 16px/44px 'Inter', 'Segoe UI'; color: #fff; padding-left: 34px; z-index: 5; }
+.status .r { position: absolute; right: 26px; top: 16px; display: flex; gap: 6px; align-items: flex-end; }
+.island { position: absolute; left: 50%; top: 10px; width: 118px; height: 33px; margin-left: -59px; border-radius: 20px; background: #000; z-index: 6; }
+.pg { position: absolute; left: 0; top: 44px; width: 390px; height: 844px; overflow: hidden; }
+
+/* Popups */
+.pop { left: 0; top: 0; width: 380px; padding: 20px 22px 20px 20px; border-radius: 20px; display: flex; gap: 16px; align-items: flex-start;
+  background: linear-gradient(160deg, rgba(34,30,24,.92), rgba(14,14,14,.94)); border: 1px solid rgba(197,160,89,.45);
+  box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 0 1px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.06); transform-origin: 50% 50%; }
+.pop .ic { flex: 0 0 46px; height: 46px; border-radius: 14px; background: linear-gradient(150deg, #E7CD92, #B98F45); display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 22px rgba(197,160,89,.35); }
+.pop .ic svg { width: 24px; height: 24px; stroke: #1a1307; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pop h4 { font: 650 21px/1.2 'Inter', 'Segoe UI'; color: #fff; margin: 2px 0 6px; letter-spacing: -.005em; }
+.pop p { font: 400 16px/1.45 'Inter', 'Segoe UI'; color: rgba(245,241,234,.72); }
+.pop .stat { margin-top: 12px; display: flex; gap: 18px; }
+.pop .stat div { font: 400 13px 'Inter', 'Segoe UI'; color: rgba(245,241,234,.6); text-transform: uppercase; letter-spacing: .14em; }
+.pop .stat b { display: block; font: 700 34px/1.1 'Playfair'; color: var(--gold2); letter-spacing: 0; text-transform: none; }
+svg#lines { left: 0; top: 0; width: 1920px; height: 1080px; overflow: visible; }
+.hot { left: 0; top: 0; width: 0; height: 0; }
+.hot i { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--gold2); box-shadow: 0 0 0 3px rgba(0,0,0,.35), 0 0 18px rgba(230,203,143,.9); }
+.hot u { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--gold2); }
+
+/* Cursor & touch */
+#cursor { left: 0; top: 0; width: 32px; height: 32px; filter: drop-shadow(0 4px 8px rgba(0,0,0,.55)); transform-origin: 3px 3px; }
+.ripple { left: 0; top: 0; width: 0; height: 0; }
+.ripple i { position: absolute; border-radius: 50%; border: 2.5px solid var(--gold2); }
+.touch { left: 0; top: 0; width: 0; height: 0; }
+.touch i { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; background: rgba(255,255,255,.35); border: 2px solid rgba(255,255,255,.75); }
+
+/* In-page recreated UI (payment, success, tracking) */
+.ov { position: absolute; left: 0; top: 0; width: 1440px; height: 900px; background: #0F0F0F; }
+.ov .glow { position: absolute; left: 420px; top: 150px; width: 600px; height: 600px; border-radius: 50%; background: radial-gradient(circle, rgba(197,160,89,.16), transparent 70%); }
+.col { position: absolute; left: 520px; width: 400px; text-align: center; }
+.lock { position: absolute; left: 672px; width: 96px; height: 96px; border-radius: 50%; background: var(--gold); display: flex; align-items: center; justify-content: center; box-shadow: 0 25px 50px rgba(197,160,89,.4); }
+.lock svg { width: 44px; height: 44px; stroke: #fff; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ring { position: absolute; left: 672px; width: 96px; height: 96px; border-radius: 50%; border: 2px solid rgba(197,160,89,.3); }
+.ov h2 { font: 700 36px/1.15 'Playfair'; letter-spacing: -.03em; color: #F9F9F9; }
+.ov .muted { font: 300 16px/1.5 'Inter', 'Segoe UI'; color: rgba(249,249,249,.5); }
+.step { position: absolute; left: 560px; display: flex; align-items: center; gap: 16px; font: 300 14px 'Inter', 'Segoe UI'; letter-spacing: .02em; color: rgba(249,249,249,.5); }
+.step .c { width: 24px; height: 24px; border-radius: 50%; background: rgba(197,160,89,.15); border: 1px solid rgba(197,160,89,.4); display: flex; align-items: center; justify-content: center; }
+.step .c i { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); display: block; }
+.pill { position: absolute; left: 560px; width: 320px; padding: 16px 32px; border-radius: 16px; background: #141414; border: 1px solid rgba(249,249,249,.1); display: flex; justify-content: center; align-items: center; gap: 16px; }
+.pill span { font: 400 12px 'Inter', 'Segoe UI'; letter-spacing: .14em; text-transform: uppercase; color: rgba(249,249,249,.5); }
+.pill b { font: 700 20px 'Inter', 'Segoe UI'; color: var(--gold); }
+.foot { position: absolute; left: 520px; width: 400px; text-align: center; font: 400 11px 'Inter', 'Segoe UI'; letter-spacing: .02em; color: rgba(249,249,249,.32); }
+.okc { position: absolute; left: 672px; width: 96px; height: 96px; }
+.btn { position: absolute; padding: 15px 34px; border-radius: 999px; background: var(--gold); color: #fff; font: 600 12px 'Inter', 'Segoe UI'; letter-spacing: .2em; text-transform: uppercase; }
+.trk { position: absolute; left: 384px; top: 150px; width: 672px; min-height: 560px; border-radius: 24px; background: #141414; border: 1px solid rgba(249,249,249,.08); padding: 40px 48px; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+.trk h3 { font: 700 30px 'Playfair'; color: #F9F9F9; letter-spacing: -.02em; }
+.trk .sub { font: 400 14px 'Inter', 'Segoe UI'; color: rgba(249,249,249,.5); margin-top: 6px; }
+.trk .st { position: absolute; right: 48px; top: 44px; padding: 7px 16px; border-radius: 999px; background: rgba(197,160,89,.15); color: var(--gold); font: 600 12px 'Inter', 'Segoe UI'; letter-spacing: .12em; text-transform: uppercase; }
+.bars { display: flex; gap: 10px; margin-top: 34px; }
+.bars > div { flex: 1; }
+.bars .b { height: 6px; border-radius: 3px; background: rgba(249,249,249,.1); overflow: hidden; }
+.bars .b i { display: block; height: 100%; background: var(--gold); width: 0; }
+.bars .l { margin-top: 10px; font: 400 13px 'Inter', 'Segoe UI'; color: rgba(249,249,249,.5); text-transform: capitalize; }
+.items { margin-top: 32px; border-top: 1px solid rgba(249,249,249,.08); padding-top: 22px; }
+.it { display: flex; align-items: center; gap: 18px; margin-bottom: 16px; font: 400 15px 'Inter', 'Segoe UI'; color: #F9F9F9; }
+.it .th { width: 52px; height: 68px; border-radius: 10px; overflow: hidden; position: relative; flex: 0 0 52px; }
+.it .th img { position: absolute; }
+.it .q { color: rgba(249,249,249,.5); font-size: 13px; margin-top: 4px; }
+.it .pr { margin-left: auto; font-weight: 600; }
+.tot { display: flex; justify-content: space-between; border-top: 1px solid rgba(249,249,249,.08); padding-top: 18px; font: 600 17px 'Inter', 'Segoe UI'; }
+.tot b { color: var(--gold); }
+
+/* Outro */
+.pills { left: 0; width: 1920px; top: 790px; display: flex; justify-content: center; gap: 18px; }
+.opill { display: flex; align-items: center; gap: 12px; padding: 14px 24px 14px 16px; border-radius: 999px; border: 1px solid rgba(197,160,89,.4); background: rgba(20,18,14,.8); font: 500 19px 'Inter', 'Segoe UI'; color: var(--ink); }
+.opill svg { width: 22px; height: 22px; stroke: var(--gold2); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cta { left: 50%; top: 900px; transform-origin: 50% 50%; padding: 22px 54px; border-radius: 999px; overflow: hidden;
+  background: linear-gradient(150deg, #E7CD92, #C5A059 55%, #A9803C); color: #1a1307; font: 700 18px 'Inter', 'Segoe UI'; letter-spacing: .28em; text-transform: uppercase; box-shadow: 0 20px 60px rgba(197,160,89,.35); white-space: nowrap; }
+.cta .sh { position: absolute; top: 0; bottom: 0; width: 120px; background: linear-gradient(100deg, transparent, rgba(255,255,255,.7), transparent); }
+.prog { left: 288px; top: 1052px; width: 1344px; height: 2px; background: rgba(255,255,255,.08); border-radius: 2px; }
+.prog i { position: absolute; left: 0; top: 0; height: 2px; background: linear-gradient(90deg, #8A6A2F, var(--gold2)); border-radius: 2px; }
+.prog u { position: absolute; top: -4px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #2a2a2a; border: 2px solid #070707; }
+.vign { left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 55%, rgba(0,0,0,.55) 100%); }
+#fade { left: 0; top: 0; width: 1920px; height: 1080px; background: #000; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="meta.js"></script>
+<script src="motion.js"></script>
+</body>
+</html>

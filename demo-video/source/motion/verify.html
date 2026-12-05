@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"></head>
+<body style="margin:0;background:#000">
+<video id="v" src="out-music.mp4" muted playsinline style="width:1920px;height:1080px;display:block"></video>
+<script>
+const v = document.getElementById('v');
+window.check = async () => {
+  await new Promise((r, j) => { if (v.readyState >= 1) r(); v.onloadedmetadata = r; v.onerror = () => j(new Error('video error ' + (v.error && v.error.message))); });
+  const info = { duration: v.duration, w: v.videoWidth, h: v.videoHeight };
+  // Play briefly to prove real playback advances
+  await v.play(); await new Promise((r) => setTimeout(r, 1500)); info.playedTo = v.currentTime; info.audioBytes = v.webkitAudioDecodedByteCount; info.videoBytes = v.webkitVideoDecodedByteCount; v.pause();
+  return info;
+};
+window.seek = (t) => new Promise((r) => { v.onseeked = () => requestAnimationFrame(() => requestAnimationFrame(r)); v.currentTime = t; });
+</script>
+</body></html>
