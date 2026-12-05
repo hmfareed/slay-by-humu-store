@@ -5,7 +5,7 @@ import { trackLimiter } from '@/src/server/trackLimiter';
 
 // POST /api/orders/track — guest: look up an order by order number + checkout email
 export const POST = handler(async (req) => {
-  const limited = trackLimiter(req);
+  const limited = await trackLimiter(req);
   if (limited) return limited;
 
   const body = await readJson(req);

@@ -5,7 +5,7 @@ import { Order, User } from '@/src/server/models';
 import { tokenMatches } from '@/src/server/orderAccess';
 import { PAYSTACK_RATE, PaystackError, paystackRequest } from '@/src/server/paystack';
 
-const paymentLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, message: 'Too many payment attempts. Please try again later.' });
+const paymentLimiter = rateLimit({ name: 'payment', windowMs: 15 * 60 * 1000, max: 30, message: 'Too many payment attempts. Please try again later.' });
 
 const frontendOrigin = (requestOrigin: string) => {
   const raw = (process.env.FRONTEND_URL || '').trim().replace(/\/+$/, '');
@@ -18,7 +18,7 @@ const frontendOrigin = (requestOrigin: string) => {
 // POST /api/payments/initialize — start a Paystack payment for an existing order.
 // Allowed for the order's owner (JWT) or a guest holding the order access token.
 export const POST = handler(async (req) => {
-  const limited = paymentLimiter(req);
+  const limited = await paymentLimiter(req);
   if (limited) return limited;
 
   const user = await optionalUser(req);

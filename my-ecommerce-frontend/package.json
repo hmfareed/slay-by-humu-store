@@ -14,6 +14,8 @@
   },
   "dependencies": {
     "@studio-freight/react-lenis": "^0.0.47",
+    "@upstash/ratelimit": "^2.2.4",
+    "@upstash/redis": "^1.41.1",
     "axios": "^1.15.0",
     "bcryptjs": "^3.0.0",
     "cloudinary": "^2.9.0",

@@ -5,7 +5,7 @@ import { Cart, Order, type IOrder } from '@/src/server/models';
 import { buildOrderItems } from '@/src/server/orders';
 import { EMAIL_REGEX, generateAccessToken, generateOrderNumber, hashToken } from '@/src/server/orderAccess';
 
-const createOrderLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, message: 'Too many orders from this device. Please try again later.' });
+const createOrderLimiter = rateLimit({ name: 'order-create', windowMs: 15 * 60 * 1000, max: 20, message: 'Too many orders from this device. Please try again later.' });
 
 // GET /api/orders — the logged-in user's orders
 export const GET = handler(async (req) => {
@@ -16,7 +16,7 @@ export const GET = handler(async (req) => {
 
 // POST /api/orders — place an order (logged in or guest)
 export const POST = handler(async (req) => {
-  const limited = createOrderLimiter(req);
+  const limited = await createOrderLimiter(req);
   if (limited) return limited;
 
   const user = await optionalUser(req);

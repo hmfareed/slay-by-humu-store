@@ -3,12 +3,12 @@ import { rateLimit } from '@/src/server/rateLimit';
 import { Order } from '@/src/server/models';
 import { PaystackError, markOrderPaid, paystackRequest } from '@/src/server/paystack';
 
-const paymentLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, message: 'Too many payment attempts. Please try again later.' });
+const paymentLimiter = rateLimit({ name: 'payment', windowMs: 15 * 60 * 1000, max: 30, message: 'Too many payment attempts. Please try again later.' });
 
 // GET /api/payments/verify/:reference — confirm a payment with Paystack.
 // Public: it only reports non-sensitive order status.
 export const GET = handler<{ reference: string }>(async (req, { reference }) => {
-  const limited = paymentLimiter(req);
+  const limited = await paymentLimiter(req);
   if (limited) return limited;
 
   try {

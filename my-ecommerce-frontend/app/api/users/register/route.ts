@@ -7,10 +7,10 @@ import { EMAIL_REGEX } from '@/src/server/orderAccess';
 import { EMAIL_COLLATION, normalizeEmail, passwordError } from '@/src/server/users';
 
 // Generous because many customers on mobile networks share one public IP
-const registerLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, message: 'Too many sign-up attempts. Please try again later.' });
+const registerLimiter = rateLimit({ name: 'register', windowMs: 60 * 60 * 1000, max: 10, message: 'Too many sign-up attempts. Please try again later.' });
 
 export const POST = handler(async (req) => {
-  const limited = registerLimiter(req);
+  const limited = await registerLimiter(req);
   if (limited) return limited;
 
   const body = await readJson(req);
