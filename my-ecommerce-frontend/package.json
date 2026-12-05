@@ -7,7 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "make-admin": "bun scripts/makeAdmin.ts"
+    "make-admin": "bun scripts/makeAdmin.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:db": "docker run -d --rm --name sbh-test-mongo -p 27099:27017 mongo:7"
   },
   "dependencies": {
     "@studio-freight/react-lenis": "^0.0.47",
@@ -34,6 +37,7 @@
     "eslint": "^9",
     "eslint-config-next": "^16.2.4",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   }
 }
