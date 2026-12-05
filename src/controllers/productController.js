@@ -42,17 +42,29 @@ const createProduct = async (req, res) => {
   }
 };
 
+// Treat the customer's search text literally: escape every regex special
+// character so "(" or "[" can't break the query or build an expensive pattern.
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const MAX_SEARCH_LENGTH = 100;
+
+// Query-string values can arrive as arrays or objects (?search[$ne]=x);
+// only plain strings are used.
+const queryString = (value) => (typeof value === 'string' ? value.trim() : '');
+
 // Get all products
 const getProducts = async (req, res) => {
   try {
-    const { category, search, limit, minPrice, maxPrice, sort } = req.query;
+    const { limit, minPrice, maxPrice, sort } = req.query;
+    const category = queryString(req.query.category);
+    const search = queryString(req.query.search).slice(0, MAX_SEARCH_LENGTH);
     let query = {};
 
     if (category) query.category = category;
     if (search) {
+      const pattern = escapeRegex(search);
       query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
+        { name: { $regex: pattern, $options: 'i' } },
+        { description: { $regex: pattern, $options: 'i' } }
       ];
     }
     
