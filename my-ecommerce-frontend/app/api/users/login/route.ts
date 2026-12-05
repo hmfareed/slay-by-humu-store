@@ -6,10 +6,10 @@ import { User } from '@/src/server/models';
 import { EMAIL_COLLATION, normalizeEmail } from '@/src/server/users';
 
 // Per-IP limit to slow down password guessing
-const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, message: 'Too many login attempts. Please try again in a few minutes.' });
+const loginLimiter = rateLimit({ name: 'login', windowMs: 15 * 60 * 1000, max: 20, message: 'Too many login attempts. Please try again in a few minutes.' });
 
 export const POST = handler(async (req) => {
-  const limited = loginLimiter(req);
+  const limited = await loginLimiter(req);
   if (limited) return limited;
 
   const body = await readJson(req);

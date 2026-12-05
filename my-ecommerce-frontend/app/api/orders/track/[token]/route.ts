@@ -6,7 +6,7 @@ import { trackLimiter } from '@/src/server/trackLimiter';
 
 // GET /api/orders/track/:token — guest: view an order with its access token
 export const GET = handler<{ token: string }>(async (req, { token }) => {
-  const limited = trackLimiter(req);
+  const limited = await trackLimiter(req);
   if (limited) return limited;
 
   if (!TOKEN_REGEX.test(token || '')) return fail(404, 'Order not found');

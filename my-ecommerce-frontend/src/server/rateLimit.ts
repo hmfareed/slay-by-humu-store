@@ -1,14 +1,28 @@
+import { Ratelimit } from '@upstash/ratelimit';
+import { Redis } from '@upstash/redis';
 import { fail } from './http';
 
-// Minimal in-memory, per-IP fixed-window rate limiter.
+// Per-IP fixed-window rate limits.
 //
-// On Vercel, requests are spread over however many function instances are
-// warm, and each instance keeps its own counts, so this is best-effort: it
-// slows down a single client hammering one instance, but it is not a hard
-// limit. For a strict limit, move the counts to a shared store such as
-// Upstash Redis, or add a Vercel Firewall rate-limit rule.
+// With Upstash Redis configured (UPSTASH_REDIS_REST_URL/TOKEN, or the
+// KV_REST_API_URL/TOKEN that Vercel's Upstash integration sets), the counts
+// are shared by every Vercel function instance, so a limit is a real limit.
+//
+// Without it (local development, tests), each instance counts on its own in
+// memory, which only slows a client down.
+//
+// If Redis can't be reached, requests are allowed rather than blocked: a
+// broken rate limiter must never stop customers logging in or paying.
 
-type Entry = { count: number; resetAt: number };
+export type Limiter = (req: Request) => Promise<Response | null>;
+
+type Options = {
+  /** Identifies the limit in Redis; limiters with the same name share counts. */
+  name: string;
+  windowMs: number;
+  max: number;
+  message?: string;
+};
 
 const clientIp = (req: Request) => {
   const forwarded = req.headers.get('x-forwarded-for');
@@ -16,35 +30,82 @@ const clientIp = (req: Request) => {
   return req.headers.get('x-real-ip') || 'unknown';
 };
 
-export function rateLimit({
-  windowMs = 15 * 60 * 1000,
-  max = 20,
-  message = 'Too many requests, please try again later.',
-}: { windowMs?: number; max?: number; message?: string } = {}) {
-  const hits = new Map<string, Entry>();
+const tooMany = (message: string, resetAt: number) =>
+  fail(429, message, { 'Retry-After': String(Math.max(1, Math.ceil((resetAt - Date.now()) / 1000))) });
+
+let redis: Redis | null | undefined;
+const getRedis = () => {
+  if (redis === undefined) {
+    const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+    const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+    redis = url && token ? new Redis({ url, token }) : null;
+  }
+  return redis;
+};
+
+// For tests: forget the Redis client so environment changes take effect
+export const resetRateLimitBackend = () => {
+  redis = undefined;
+};
+
+function memoryLimiter({ windowMs, max }: Options) {
+  const hits = new Map<string, { count: number; resetAt: number }>();
   let nextSweep = Date.now() + windowMs;
 
-  // Returns a 429 response when the client is over the limit, otherwise null.
-  return (req: Request): Response | null => {
+  return (key: string) => {
     const now = Date.now();
-
     // Drop expired entries now and then so the map doesn't grow unbounded
     if (now >= nextSweep) {
-      for (const [key, entry] of hits) if (entry.resetAt <= now) hits.delete(key);
+      for (const [k, entry] of hits) if (entry.resetAt <= now) hits.delete(k);
       nextSweep = now + windowMs;
     }
-
-    const key = clientIp(req);
     let entry = hits.get(key);
     if (!entry || entry.resetAt <= now) {
       entry = { count: 0, resetAt: now + windowMs };
       hits.set(key, entry);
     }
-
     entry.count += 1;
-    if (entry.count > max) {
-      return fail(429, message, { 'Retry-After': String(Math.ceil((entry.resetAt - now) / 1000)) });
+    return { success: entry.count <= max, reset: entry.resetAt };
+  };
+}
+
+export function rateLimit(options: Options): Limiter {
+  const { name, windowMs, max, message = 'Too many requests, please try again later.' } = options;
+  const memory = memoryLimiter(options);
+  let shared: { redis: Redis; limiter: Ratelimit } | null = null;
+
+  const sharedLimiter = () => {
+    const client = getRedis();
+    if (!client) return null;
+    if (shared?.redis !== client) {
+      shared = {
+        redis: client,
+        limiter: new Ratelimit({
+          redis: client,
+          limiter: Ratelimit.fixedWindow(max, `${windowMs} ms`),
+          prefix: `sbh:ratelimit:${name}`,
+          // Give up on Redis quickly and let the request through
+          timeout: 1500,
+        }),
+      };
     }
-    return null;
+    return shared.limiter;
+  };
+
+  // Returns a 429 response when the client is over the limit, otherwise null.
+  return async (req) => {
+    const key = clientIp(req);
+    const limiter = sharedLimiter();
+    if (limiter) {
+      try {
+        const { success, reset } = await limiter.limit(key);
+        return success ? null : tooMany(message, reset);
+      } catch (error) {
+        console.error(`Rate limit check failed (${name}); allowing the request:`, error);
+        return null;
+      }
+    }
+    const { success, reset } = memory(key);
+    return success ? null : tooMany(message, reset);
   };
 }

@@ -5,11 +5,11 @@ import { requireUser } from '@/src/server/auth';
 import { User } from '@/src/server/models';
 import { passwordError } from '@/src/server/users';
 
-const passwordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: 'Too many password change attempts. Please try again later.' });
+const passwordLimiter = rateLimit({ name: 'password-change', windowMs: 15 * 60 * 1000, max: 10, message: 'Too many password change attempts. Please try again later.' });
 
 // PUT /api/users/me/password — change password
 export const PUT = handler(async (req) => {
-  const limited = passwordLimiter(req);
+  const limited = await passwordLimiter(req);
   if (limited) return limited;
 
   const authUser = await requireUser(req);
