@@ -20,7 +20,7 @@ import AIChat from '@/components/AIChat';
 const API = API_URL;
 
 export default function AccountPage() {
-  const { user, token, isLoggedIn, isLoading, logout, refreshUser, orderCount } = useAuth();
+  const { user, isLoggedIn, isLoading, logout, refreshUser, orderCount } = useAuth();
   const { showNotification } = useNotification();
   const { theme, setTheme } = useTheme();
   const { isInstalled, openModal } = usePWAStore();
@@ -42,7 +42,7 @@ export default function AccountPage() {
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
     const file = e.target.files[0];
-    if (!token) return;
+    if (!isLoggedIn) return;
 
     setUploadingAvatar(true);
     try {
@@ -51,7 +51,6 @@ export default function AccountPage() {
 
       const res = await fetch(`${API}/users/me/avatar`, {
         method: 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
         body: formData,
       });
 
@@ -310,7 +309,7 @@ export default function AccountPage() {
         isOpen={isAIChatOpen} 
         onClose={() => setIsAIChatOpen(false)} 
         userName={user?.name}
-        authToken={token}
+        isSignedIn={isLoggedIn}
         cartItems={useCartStore.getState().items}
       />
 

@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
-import { handler, json, fail, readJson } from '@/src/server/http';
+import { handler, fail, readJson } from '@/src/server/http';
 import { rateLimit } from '@/src/server/rateLimit';
-import { generateToken } from '@/src/server/auth';
+import { sessionResponse } from '@/src/server/auth';
 import { User } from '@/src/server/models';
 import { EMAIL_REGEX } from '@/src/server/orderAccess';
 import { EMAIL_COLLATION, normalizeEmail, passwordError } from '@/src/server/users';
@@ -36,8 +36,5 @@ export const POST = handler(async (req) => {
     phone: typeof phone === 'string' ? phone.trim().slice(0, 30) : '',
   });
 
-  return json(
-    { _id: user._id, name: user.name, email: user.email, role: user.role, token: generateToken(user) },
-    201,
-  );
+  return sessionResponse(user, 201);
 });

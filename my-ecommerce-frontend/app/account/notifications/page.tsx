@@ -19,7 +19,7 @@ interface Notification {
 }
 
 export default function NotificationsPage() {
-  const { token, isLoggedIn, isLoading } = useAuth();
+  const { isLoggedIn, isLoading } = useAuth();
   const { showNotification } = useToast();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,7 +27,7 @@ export default function NotificationsPage() {
   const setUnreadCount = useNotificationStore((s) => s.setUnreadCount);
 
   useEffect(() => {
-    if (token) fetchNotifications();
+    if (isLoggedIn) fetchNotifications();
 
     // Listen for real-time notifications
     const handleNewNotification = (e: any) => {
@@ -37,13 +37,11 @@ export default function NotificationsPage() {
 
     window.addEventListener('new_notification', handleNewNotification);
     return () => window.removeEventListener('new_notification', handleNewNotification);
-  }, [token]);
+  }, [isLoggedIn]);
 
   const fetchNotifications = async () => {
     try {
-      const res = await fetch(`${API_URL}/notifications`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const res = await fetch(`${API_URL}/notifications`);
       if (res.ok) {
         const data = await res.json();
         setNotifications(data);
@@ -60,7 +58,6 @@ export default function NotificationsPage() {
     try {
       const res = await fetch(`${API_URL}/notifications/${id}/read`, {
         method: 'PUT',
-        headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
         setNotifications(notifications.map(n => n._id === id ? { ...n, isRead: true } : n));

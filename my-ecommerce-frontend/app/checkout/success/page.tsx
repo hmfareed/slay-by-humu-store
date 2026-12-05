@@ -31,10 +31,7 @@ function PaymentSuccessContent() {
 
     const verify = async () => {
       try {
-        const token = localStorage.getItem('token');
-        const res = await fetch(`${API_URL}/payments/verify/${encodeURIComponent(reference)}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
+        const res = await fetch(`${API_URL}/payments/verify/${encodeURIComponent(reference)}`);
 
         const data = await res.json();
 

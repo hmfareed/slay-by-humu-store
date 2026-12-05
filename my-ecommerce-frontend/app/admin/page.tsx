@@ -16,6 +16,7 @@ const OrdersChart = dynamic(() => import('@/components/admin/OrdersChart'), {
 
 import { Package, Users, ShoppingCart, DollarSign, ArrowUpRight, ArrowDownRight, AlertCircle, RefreshCw, ChevronRight } from 'lucide-react';
 import { API_URL } from '@/src/lib/api';
+import { hasSession, setCachedUser } from '@/src/lib/session';
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState<any>(null);
@@ -28,18 +29,15 @@ export default function AdminDashboard() {
     try {
       setRefreshing(true);
       setErrorMessage(null);
-      const token = localStorage.getItem('token');
-      if (!token) {
+      if (!hasSession()) {
         window.location.href = '/login';
         return;
       }
 
-      const res = await fetch(`${API_URL}/admin/stats?range=${timeRange}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const res = await fetch(`${API_URL}/admin/stats?range=${timeRange}`);
 
       if (res.status === 401) {
-        localStorage.removeItem('token');
+        setCachedUser(null);
         setErrorMessage('Your session has expired. Redirecting to login...');
         setTimeout(() => {
           window.location.href = '/login?expired=true';

@@ -1,5 +1,5 @@
 import { handler, json, fail, readJson } from '@/src/server/http';
-import { generateToken, requireUser } from '@/src/server/auth';
+import { publicUser, requireUser } from '@/src/server/auth';
 import { User } from '@/src/server/models';
 import { EMAIL_REGEX } from '@/src/server/orderAccess';
 import { EMAIL_COLLATION, normalizeEmail } from '@/src/server/users';
@@ -34,5 +34,5 @@ export const PUT = handler(async (req) => {
 
   await user.save();
 
-  return json({ _id: user._id, name: user.name, email: user.email, role: user.role, token: generateToken(user) });
+  return json(publicUser(user));
 });

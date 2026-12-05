@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { API_URL } from '@/src/lib/api';
 import { Send, Users, User as UserIcon, Loader2, AlertCircle, RefreshCw, CheckCircle2, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { hasSession, setCachedUser } from '@/src/lib/session';
 
 interface User {
   _id: string;
@@ -34,18 +35,15 @@ export default function AdminMessagesPage() {
     try {
       setLoadingUsers(true);
       setErrorMessage(null);
-      const token = localStorage.getItem('token');
-      if (!token) {
+      if (!hasSession()) {
         window.location.href = '/login';
         return;
       }
 
-      const res = await fetch(`${API_URL}/users`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const res = await fetch(`${API_URL}/users`);
 
       if (res.status === 401) {
-        localStorage.removeItem('token');
+        setCachedUser(null);
         setErrorMessage('Your session has expired. Redirecting to login...');
         setTimeout(() => {
           window.location.href = '/login?expired=true';
@@ -86,18 +84,16 @@ export default function AdminMessagesPage() {
 
     setIsSending(true);
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/admin/messages`, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({ title, message, targetUserId })
       });
 
       if (res.status === 401) {
-        localStorage.removeItem('token');
+        setCachedUser(null);
         showToast('error', 'Your session has expired. Redirecting to login...');
         setTimeout(() => {
           window.location.href = '/login?expired=true';

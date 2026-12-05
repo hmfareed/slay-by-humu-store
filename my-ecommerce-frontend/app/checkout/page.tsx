@@ -15,7 +15,7 @@ import { saveGuestOrder } from '@/src/lib/guestOrders';
 
 export default function CheckoutPage() {
   const { showNotification } = useNotification();
-  const { token } = useAuth();
+  const { isLoggedIn } = useAuth();
   const [guestContact, setGuestContact] = useState({ name: '', email: '' });
   const [shippingAddress, setShippingAddress] = useState({
     address: '',
@@ -56,12 +56,10 @@ export default function CheckoutPage() {
 
   // Fetch saved addresses and auto-fill default
   useEffect(() => {
-    if (!token) return;
+    if (!isLoggedIn) return;
     const fetchDefault = async () => {
       try {
-        const res = await fetch(`${API_URL}/addresses`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await fetch(`${API_URL}/addresses`);
         if (res.ok) {
           const addrs = await res.json();
           setSavedAddresses(addrs);
@@ -79,7 +77,7 @@ export default function CheckoutPage() {
       } catch { /* silent */ }
     };
     fetchDefault();
-  }, [token]);
+  }, [isLoggedIn]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -136,8 +134,7 @@ export default function CheckoutPage() {
   const handlePlaceOrder = async () => {
     if (cartItems.length === 0) return;
 
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-    const isGuest = !token;
+    const isGuest = !isLoggedIn;
 
     if (isGuest) {
       const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(guestContact.email.trim());
@@ -155,7 +152,6 @@ export default function CheckoutPage() {
     setLoading(true);
 
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (token) headers.Authorization = `Bearer ${token}`;
 
     try {
       const orderItemsPayload = cartItems.map(item => ({ product: item.product._id, quantity: item.quantity }));
@@ -435,7 +431,7 @@ export default function CheckoutPage() {
             <Link href="/" className="hover:text-brand-accent transition-colors hidden md:block">Home</Link>
             <Link href="/products" className="hover:text-brand-accent transition-colors">Shop</Link>
             <Link href="/cart" className="hover:text-brand-accent transition-colors hidden md:block">Cart</Link>
-            <Link href={token ? '/account' : '/login?redirect=/checkout'} className="hover:text-brand-accent transition-colors hidden md:block">Account</Link>
+            <Link href={isLoggedIn ? '/account' : '/login?redirect=/checkout'} className="hover:text-brand-accent transition-colors hidden md:block">Account</Link>
             <ThemeToggle variant="icon" />
           </div>
         </div>
@@ -463,7 +459,7 @@ export default function CheckoutPage() {
             >
               <h2 className="text-3xl font-bold mb-12 tracking-tight">Delivery Details</h2>
               
-              {!token && (
+              {!isLoggedIn && (
                 <div className="mb-12 space-y-8">
                   <div className="bg-brand-text/5 p-6 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 border border-brand-text/10">
                     <div>
