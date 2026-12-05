@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { API_URL } from '@/src/lib/api';
+import { compressImage, fitsUploadLimit, TOO_LARGE_MESSAGE } from '@/src/lib/compressImage';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Search, Edit2, Trash2, X, Image as ImageIcon, AlertTriangle, CheckCircle2, AlertCircle, RefreshCw, UploadCloud, Check, Ban } from 'lucide-react';
 import ProductThumbnail from '@/components/admin/ProductThumbnail';
@@ -218,7 +219,14 @@ export default function AdminProductsPage() {
     data.append('badge', formData.badge);
     data.append('isSoldOut', String(formData.isSoldOut));
     if (imageFile) {
-      data.append('images', imageFile);
+      // Phone photos can be bigger than the 4.5 MB the server accepts
+      const photo = await compressImage(imageFile);
+      if (!fitsUploadLimit([photo])) {
+        setMessage(TOO_LARGE_MESSAGE);
+        setUploading(false);
+        return;
+      }
+      data.append('images', photo);
     }
 
     try {

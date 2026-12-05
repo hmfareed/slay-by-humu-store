@@ -15,6 +15,7 @@ import { usePWAStore } from '@/src/store/pwaStore';
 import { useTheme } from 'next-themes';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { API_URL } from '@/src/lib/api';
+import { compressImage, fitsUploadLimit, TOO_LARGE_MESSAGE } from '@/src/lib/compressImage';
 import AIChat from '@/components/AIChat';
 
 const API = API_URL;
@@ -46,8 +47,14 @@ export default function AccountPage() {
 
     setUploadingAvatar(true);
     try {
+      // Phone photos can be bigger than the 4.5 MB the server accepts
+      const photo = await compressImage(file);
+      if (!fitsUploadLimit([photo])) {
+        showNotification(TOO_LARGE_MESSAGE, 'error');
+        return;
+      }
       const formData = new FormData();
-      formData.append('avatar', file);
+      formData.append('avatar', photo);
 
       const res = await fetch(`${API}/users/me/avatar`, {
         method: 'PUT',
