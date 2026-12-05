@@ -1,0 +1,47 @@
+import { handler, json, fail, readJson } from '@/src/server/http';
+import { requireAdmin } from '@/src/server/auth';
+import { Order, type OrderStatus } from '@/src/server/models';
+import { createNotification } from '@/src/server/notifications';
+
+const VALID_STATUSES: OrderStatus[] = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
+
+// PUT /api/orders/:id/status — change an order's status and notify the customer (admin)
+export const PUT = handler<{ id: string }>(async (req, { id }) => {
+  await requireAdmin(req);
+  const { status } = await readJson(req);
+  const normalizedStatus = String(status ?? '').toLowerCase() as OrderStatus;
+  if (!VALID_STATUSES.includes(normalizedStatus)) {
+    return fail(400, `Invalid status. Must be: ${VALID_STATUSES.join(', ')}`);
+  }
+
+  const order = await Order.findById(id);
+  if (!order) return fail(404, 'Order not found');
+
+  order.status = normalizedStatus;
+
+  // Cash on Delivery orders are paid when they are delivered. Paystack orders
+  // are only ever marked paid by a confirmed Paystack payment.
+  if (normalizedStatus === 'delivered' && order.paymentMethod === 'Cash on Delivery') {
+    order.paymentStatus = 'paid';
+  }
+
+  await order.save();
+
+  // Guest orders have no account to notify
+  if (order.user) {
+    const populated = await Order.findById(id).populate('items.product', 'name');
+    const itemNames = (populated?.items ?? [])
+      .map((item) => (item.product as unknown as { name?: string } | null)?.name ?? 'Unknown Item')
+      .join(', ');
+
+    const title = `Order ${normalizedStatus.charAt(0).toUpperCase() + normalizedStatus.slice(1)}`;
+    const message =
+      normalizedStatus === 'cancelled'
+        ? `Your order containing [${itemNames}] has been cancelled.`
+        : `Great news! Your order containing [${itemNames}] has been marked as ${normalizedStatus}. We'll keep you posted on the progress.`;
+
+    await createNotification(order.user, title, message, 'order');
+  }
+
+  return json({ message: `Order status updated to ${normalizedStatus}`, order });
+});

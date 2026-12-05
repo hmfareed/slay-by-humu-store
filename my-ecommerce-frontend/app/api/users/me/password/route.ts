@@ -1,0 +1,35 @@
+import bcrypt from 'bcryptjs';
+import { handler, json, fail, readJson } from '@/src/server/http';
+import { rateLimit } from '@/src/server/rateLimit';
+import { requireUser } from '@/src/server/auth';
+import { User } from '@/src/server/models';
+import { passwordError } from '@/src/server/users';
+
+const passwordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: 'Too many password change attempts. Please try again later.' });
+
+// PUT /api/users/me/password — change password
+export const PUT = handler(async (req) => {
+  const limited = passwordLimiter(req);
+  if (limited) return limited;
+
+  const authUser = await requireUser(req);
+  const { currentPassword, newPassword } = await readJson(req);
+
+  if (typeof currentPassword !== 'string' || !currentPassword || !newPassword) {
+    return fail(400, 'Current and new password are required');
+  }
+  const pwError = passwordError(newPassword);
+  if (pwError) return fail(400, pwError);
+
+  const user = await User.findById(authUser.id);
+  if (!user) return fail(404, 'User not found');
+
+  const isMatch = await bcrypt.compare(currentPassword, user.password);
+  if (!isMatch) return fail(400, 'Current password is incorrect');
+
+  const salt = await bcrypt.genSalt(10);
+  user.password = await bcrypt.hash(newPassword, salt);
+  await user.save();
+
+  return json({ message: 'Password changed successfully' });
+});

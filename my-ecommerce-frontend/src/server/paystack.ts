@@ -1,0 +1,87 @@
+import { Order, type IOrder } from './models';
+import type { HydratedDocument } from 'mongoose';
+import { createNotification } from './notifications';
+
+const PAYSTACK_BASE = 'https://api.paystack.co';
+
+export const getPaystackSecret = () => (process.env.PAYSTACK_SECRET_KEY || '').trim();
+
+// Paystack Ghana charges 1.95% per transaction (no flat fee for GHS).
+export const PAYSTACK_RATE = 0.0195;
+
+export class PaystackError extends Error {
+  data: unknown;
+  constructor(message: string, data: unknown) {
+    super(message);
+    this.data = data;
+  }
+}
+
+// Calls the Paystack API and returns its `data` field. Non-2xx responses throw
+// a PaystackError carrying Paystack's own message.
+export async function paystackRequest<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const res = await fetch(`${PAYSTACK_BASE}${path}`, {
+    method: init.method ?? 'GET',
+    headers: {
+      Authorization: `Bearer ${getPaystackSecret()}`,
+      ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    cache: 'no-store',
+  });
+  const payload = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new PaystackError(payload?.message || `Paystack request failed (${res.status})`, payload);
+  }
+  return payload?.data as T;
+}
+
+const paymentConfirmedMessage = (amountInPesewas: number) =>
+  `Your payment of ₵${(amountInPesewas / 100).toFixed(2)} was successful! Your order is now being processed.`;
+
+// Marks an order paid after Paystack confirmed a payment of `amountInPesewas`.
+// Shared by the verify route and the webhook so both apply the same rules.
+// Returns 'underpaid' when the amount doesn't cover what was charged.
+export async function markOrderPaid(
+  order: HydratedDocument<IOrder>,
+  amountInPesewas: number,
+): Promise<'paid' | 'already-paid' | 'underpaid'> {
+  // Defense in depth: the amount actually paid must cover what we charged
+  if (order.chargedAmount && amountInPesewas < Math.round(order.chargedAmount * 100)) {
+    console.warn(
+      `⚠️ Underpayment for order ${order._id}: paid ${amountInPesewas}, expected ${Math.round(order.chargedAmount * 100)}`,
+    );
+    return 'underpaid';
+  }
+
+  // Idempotency — don't update if already marked paid
+  if (order.paymentStatus === 'paid') return 'already-paid';
+
+  order.paymentStatus = 'paid';
+  // Move pending → processing. A cancelled order stays cancelled (paid +
+  // cancelled tells the admin a refund is owed) instead of being revived.
+  if (order.status === 'pending') order.status = 'processing';
+  await order.save();
+
+  // Guest orders have no account to notify
+  if (order.user) {
+    await createNotification(order.user, 'Payment Confirmed ✅', paymentConfirmedMessage(amountInPesewas), 'order');
+  }
+  return 'paid';
+}
+
+export async function markOrderRefunded(orderId: string) {
+  const order = await Order.findById(orderId);
+  if (!order) return false;
+  order.paymentStatus = 'refunded';
+  await order.save();
+  if (order.user) {
+    await createNotification(
+      order.user,
+      'Refund Processed 💰',
+      'A refund for your order has been successfully processed.',
+      'order',
+    );
+  }
+  return true;
+}

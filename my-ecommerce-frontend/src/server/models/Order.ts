@@ -1,0 +1,94 @@
+import { Schema, model, models, type Model, type Types } from 'mongoose';
+
+export const ORDER_STATUSES = ['pending', 'processing', 'shipped', 'picked_up', 'delivered', 'cancelled'] as const;
+export const PAYMENT_STATUSES = ['unpaid', 'paid', 'refunded'] as const;
+
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+export interface IOrderItem {
+  product: Types.ObjectId;
+  quantity: number;
+  price: number;
+}
+
+export interface IShippingAddress {
+  address: string;
+  city: string;
+  country: string;
+  postalCode: string;
+  phoneNumber?: string;
+}
+
+export interface IOrder {
+  _id: Types.ObjectId;
+  user?: Types.ObjectId | null;
+  items: IOrderItem[];
+  totalAmount: number;
+  status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  paymentMethod: string;
+  shippingAddress: IShippingAddress;
+  paystackReference?: string | null;
+  // The Paystack processing fee (1.95%) added on top and paid by the customer
+  processingFee: number;
+  // The gross amount charged to the customer (totalAmount + processingFee)
+  chargedAmount: number;
+  // Human-friendly order number shown to customers (e.g. SBH-7K3F9QXM)
+  orderNumber?: string;
+  // Contact details for guest (no-account) orders
+  guest?: { name?: string; email?: string; phone?: string };
+  isGuest: boolean;
+  // SHA-256 hash of the guest's order access token (raw token is never stored)
+  accessTokenHash?: string;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+const orderSchema = new Schema<IOrder>(
+  {
+    user: { type: Schema.Types.ObjectId, ref: 'User' },
+    items: [
+      {
+        product: { type: Schema.Types.ObjectId, ref: 'Product', required: true },
+        quantity: { type: Number, required: true },
+        price: { type: Number, required: true },
+      },
+    ],
+    totalAmount: { type: Number, required: true },
+    status: { type: String, enum: ORDER_STATUSES, default: 'pending' },
+    paymentStatus: { type: String, enum: PAYMENT_STATUSES, default: 'unpaid' },
+    paymentMethod: { type: String, default: 'Cash on Delivery' },
+    shippingAddress: {
+      address: { type: String, required: true },
+      city: { type: String, required: true },
+      country: { type: String, required: true },
+      postalCode: { type: String, required: true },
+      phoneNumber: { type: String, required: false },
+    },
+    paystackReference: { type: String, sparse: true },
+    processingFee: { type: Number, default: 0 },
+    chargedAmount: { type: Number, default: 0 },
+    orderNumber: { type: String, unique: true, sparse: true },
+    guest: {
+      name: { type: String, trim: true },
+      email: { type: String, trim: true, lowercase: true },
+      phone: { type: String, trim: true },
+    },
+    isGuest: { type: Boolean, default: false },
+    accessTokenHash: { type: String, select: false, index: true },
+  },
+  { timestamps: true },
+);
+
+// Every order must belong to either a registered user or a guest with an email
+orderSchema.pre('validate', function () {
+  if (this.paystackReference === null) {
+    this.paystackReference = undefined;
+  }
+  if (!this.user && !(this.guest && this.guest.email)) {
+    this.invalidate('guest.email', 'Guest orders require an email address');
+  }
+});
+
+export const Order: Model<IOrder> = (models.Order as Model<IOrder>) || model<IOrder>('Order', orderSchema);

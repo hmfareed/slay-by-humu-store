@@ -7,10 +7,12 @@ import { useWishlistStore } from '@/src/store/wishlistStore';
 import { useNotificationStore } from '@/src/store/notificationStore';
 import { useNotification } from '@/src/context/NotificationContext';
 import { API_URL } from '@/src/lib/api';
-import { socket } from '@/src/lib/socket';
 import { decodeToken, isTokenExpired } from '@/src/lib/jwt';
 
 const API = API_URL;
+
+// How often to check for new notifications while the tab is open
+const NOTIFICATION_POLL_MS = 30_000;
 
 interface UserInfo {
   _id: string;
@@ -146,41 +148,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsLoading(false);
   }, [token, fetchUserData]);
 
-  // Setup WebSocket connection and listeners
+  // Poll for new notifications while the tab is visible (Vercel can't hold a
+  // WebSocket open, so this replaces the old Socket.IO push).
   useEffect(() => {
-    if (token && user?._id) {
-      console.log('🔄 Initializing WebSocket connection...');
-      // The server authenticates the socket with this token and joins our room itself
-      socket.auth = { token };
-      socket.connect();
-      
-      socket.on('connect', () => {
-        console.log('✅ WebSocket successfully connected! Socket ID:', socket.id);
-      });
+    if (!token || !user?._id) return;
 
-      socket.on('connect_error', (err) => {
-        console.error('❌ WebSocket connection error:', err.message);
-      });
+    let since: string | null = null; // server time of the previous poll
+    let stopped = false;
+    const seen = new Set<string>(); // the server overlaps polls a little; skip repeats
 
-      const handleNewNotification = (notification: { title: string }) => {
-        console.log('📬 New notification received via WebSocket:', notification);
-        showNotification(notification.title, 'info');
-        useNotificationStore.getState().incrementUnread();
-        
-        // Dispatch custom event so the notifications page can listen and append instantly
-        window.dispatchEvent(new CustomEvent('new_notification', { detail: notification }));
-      };
+    const handleNewNotification = (notification: { _id: string; title: string }) => {
+      showNotification(notification.title, 'info');
+      useNotificationStore.getState().incrementUnread();
+      // The notifications page listens for this to show it straight away
+      window.dispatchEvent(new CustomEvent('new_notification', { detail: notification }));
+    };
 
-      socket.on('new_notification', handleNewNotification);
+    const poll = async () => {
+      if (stopped || document.visibilityState !== 'visible') return;
+      try {
+        const query = since ? `?since=${encodeURIComponent(since)}` : '';
+        const res = await fetch(`${API}/notifications/poll${query}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok || stopped) return;
+        const data: { notifications: { _id: string; title: string }[]; serverTime: string } = await res.json();
+        since = data.serverTime;
+        // Newest first from the server; show oldest first so the list ends up in order
+        for (const notification of [...data.notifications].reverse()) {
+          if (seen.has(notification._id)) continue;
+          seen.add(notification._id);
+          handleNewNotification(notification);
+        }
+        if (seen.size > 200) seen.clear();
+      } catch (err) {
+        console.error('Notification poll failed:', err);
+      }
+    };
 
-      return () => {
-        console.log('🔌 Disconnecting WebSocket...');
-        socket.off('connect');
-        socket.off('connect_error');
-        socket.off('new_notification', handleNewNotification);
-        socket.disconnect();
-      };
-    }
+    poll();
+    const interval = window.setInterval(poll, NOTIFICATION_POLL_MS);
+    // Catch up as soon as the customer comes back to the tab
+    document.addEventListener('visibilitychange', poll);
+
+    return () => {
+      stopped = true;
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', poll);
+    };
   }, [token, user?._id, showNotification]);
 
   const login = useCallback((newToken: string, userInfo: UserInfo) => {
