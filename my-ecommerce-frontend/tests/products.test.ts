@@ -1,0 +1,146 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { call, createUser, fakeImage, form } from './helpers';
+import * as products from '@/app/api/products/route';
+import * as productById from '@/app/api/products/[id]/route';
+import * as toggleSoldOut from '@/app/api/products/[id]/toggle-sold-out/route';
+import * as categories from '@/app/api/categories/route';
+import * as reviews from '@/app/api/reviews/[productId]/route';
+
+// No real Cloudinary uploads in tests
+vi.mock('@/src/server/cloudinary', () => ({
+  uploadImage: vi.fn(async (file: File) => `https://res.cloudinary.com/test/${file.name}`),
+  uploadImages: vi.fn(async (files: File[]) => files.map((f) => `https://res.cloudinary.com/test/${f.name}`)),
+}));
+
+let admin: Awaited<ReturnType<typeof createUser>>;
+let customer: Awaited<ReturnType<typeof createUser>>;
+
+const createProduct = (fields: Record<string, string | Blob>) =>
+  call(products.POST, 'POST', '/api/products', {
+    token: admin.token,
+    form: form({ description: 'A wig', category: 'Wigs', ...fields }),
+  });
+
+beforeAll(async () => {
+  admin = await createUser({ role: 'admin' });
+  customer = await createUser();
+});
+
+describe('products', () => {
+  it('only admins can create products', async () => {
+    const res = await call(products.POST, 'POST', '/api/products', {
+      token: customer.token,
+      form: form({ name: 'x', description: 'x', price: '10', category: 'Wigs' }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it('creates a product with an uploaded image', async () => {
+    const res = await createProduct({ name: 'Bob', price: '500', salePrice: '400', images: fakeImage('bob.jpg') });
+    expect(res.status).toBe(201);
+    expect(res.data).toMatchObject({ name: 'Bob', price: 500, salePrice: 400 });
+    expect(res.data.images).toEqual(['https://res.cloudinary.com/test/bob.jpg']);
+  });
+
+  it('rejects invalid prices and too many images', async () => {
+    expect((await createProduct({ name: 'A', price: '0' })).status).toBe(400);
+    expect((await createProduct({ name: 'B', price: 'abc' })).status).toBe(400);
+    expect((await createProduct({ name: 'C', price: '100', salePrice: '150' })).status).toBe(400);
+
+    const many = form({ name: 'D', description: 'x', price: '10', category: 'Wigs' });
+    for (let i = 0; i < 6; i++) many.append('images', fakeImage(`${i}.jpg`));
+    const res = await call(products.POST, 'POST', '/api/products', { token: admin.token, form: many });
+    expect(res.status).toBe(400);
+  });
+
+  it('filters, searches and sorts by the price customers pay', async () => {
+    const cheapOnSale = await createProduct({ name: 'Sale (Deep) Wave', price: '900', salePrice: '200', category: 'Curly' });
+    const mid = await createProduct({ name: 'Mid Straight', price: '300', category: 'Straight' });
+
+    const asc = await call(products.GET, 'GET', '/api/products?category=Curly&sort=price_asc');
+    expect(asc.data.map((p: { _id: string }) => p._id)).toEqual([cheapOnSale.data._id]);
+
+    const range = await call(products.GET, 'GET', '/api/products?minPrice=250&maxPrice=350');
+    expect(range.data.map((p: { _id: string }) => p._id)).toContain(mid.data._id);
+    expect(range.data.map((p: { _id: string }) => p._id)).not.toContain(cheapOnSale.data._id);
+
+    // Regex characters are searched literally
+    const search = await call(products.GET, 'GET', `/api/products?search=${encodeURIComponent('(Deep')}`);
+    expect(search.data).toHaveLength(1);
+
+    const limited = await call(products.GET, 'GET', '/api/products?limit=1');
+    expect(limited.data).toHaveLength(1);
+  });
+
+  it('updates prices consistently with the sale price', async () => {
+    const created = await createProduct({ name: 'Edit Me', price: '500', salePrice: '400' });
+    const id = created.data._id;
+    const update = (fields: Record<string, string>) =>
+      call(productById.PUT, 'PUT', `/api/products/${id}`, { token: admin.token, form: form(fields), params: { id } });
+
+    expect((await update({ price: '350' })).status).toBe(400); // below the current sale price
+    expect((await update({ price: '' })).status).toBe(400);
+    const cleared = await update({ name: 'Edited', salePrice: '' });
+    expect(cleared.status).toBe(200);
+    expect(cleared.data).toMatchObject({ name: 'Edited', salePrice: null, price: 500 });
+  });
+
+  it('toggles sold out and deletes', async () => {
+    const created = await createProduct({ name: 'Toggle', price: '100' });
+    const id = created.data._id;
+    const opts = { token: admin.token, params: { id } };
+
+    const toggled = await call(toggleSoldOut.PATCH, 'PATCH', `/api/products/${id}/toggle-sold-out`, opts);
+    expect(toggled.data.isSoldOut).toBe(true);
+    expect((await call(productById.DELETE, 'DELETE', `/api/products/${id}`, opts)).status).toBe(200);
+    expect((await call(productById.GET, 'GET', `/api/products/${id}`, { params: { id } })).status).toBe(404);
+  });
+});
+
+describe('categories', () => {
+  it('lists categories and lets admins add unique ones', async () => {
+    const add = (token: string) =>
+      call(categories.POST, 'POST', '/api/categories', { token, body: { name: 'Bobs', description: 'Short' } });
+    expect((await add(customer.token)).status).toBe(403);
+    expect((await add(admin.token)).status).toBe(201);
+    expect((await add(admin.token)).status).toBe(400);
+    const list = await call(categories.GET, 'GET', '/api/categories');
+    expect(list.data.map((c: { name: string }) => c.name)).toContain('Bobs');
+  });
+});
+
+describe('reviews', () => {
+  it('validates, stores one review per customer and updates the rating', async () => {
+    const product = await createProduct({ name: 'Reviewed', price: '100' });
+    const productId = product.data._id;
+    const review = (token: string, rating: string, comment: string, extra: Record<string, Blob> = {}) =>
+      call(reviews.POST, 'POST', `/api/reviews/${productId}`, {
+        token,
+        form: form({ rating, comment, ...extra }),
+        params: { productId },
+      });
+
+    expect((await review(customer.token, '6', 'Too high')).status).toBe(400);
+    expect((await review(customer.token, '4', '   ')).status).toBe(400);
+
+    const first = await review(customer.token, '4', 'Lovely', { images: fakeImage('r.jpg') });
+    expect(first.status).toBe(201);
+    expect(first.data.images).toEqual(['https://res.cloudinary.com/test/r.jpg']);
+    expect((await review(customer.token, '5', 'Again')).status).toBe(400);
+
+    const other = await createUser();
+    await review(other.token, '2', 'Meh');
+
+    const listed = await call(reviews.GET, 'GET', `/api/reviews/${productId}`, { params: { productId } });
+    expect(listed.data).toHaveLength(2);
+    expect(listed.data[0].user.name).toEqual(expect.any(String));
+
+    const updated = await call(productById.GET, 'GET', `/api/products/${productId}`, { params: { id: productId } });
+    expect(updated.data).toMatchObject({ numReviews: 2, averageRating: 3 });
+  });
+
+  it('rejects invalid product IDs', async () => {
+    const res = await call(reviews.GET, 'GET', '/api/reviews/nope', { params: { productId: 'nope' } });
+    expect(res.status).toBe(400);
+  });
+});

@@ -1,0 +1,266 @@
+import crypto from 'crypto';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { call, createUser } from './helpers';
+import { Order, Product } from '@/src/server/models';
+import * as cart from '@/app/api/cart/route';
+import * as orders from '@/app/api/orders/route';
+import * as allOrders from '@/app/api/orders/all/route';
+import * as orderById from '@/app/api/orders/[id]/route';
+import * as orderStatus from '@/app/api/orders/[id]/status/route';
+import * as orderCancel from '@/app/api/orders/[id]/cancel/route';
+import * as claim from '@/app/api/orders/claim/route';
+import * as track from '@/app/api/orders/track/route';
+import * as trackByToken from '@/app/api/orders/track/[token]/route';
+import * as initialize from '@/app/api/payments/initialize/route';
+import * as verify from '@/app/api/payments/verify/[reference]/route';
+import * as webhook from '@/app/api/payments/webhook/route';
+
+const ship = { address: '1 Main St', city: 'Accra', country: 'Ghana', postalCode: '00233', phoneNumber: '0241234567' };
+const guest = { name: 'Guest', email: 'Guest@Example.com', phone: '0241234567' };
+
+let wig: string; // 500, on sale for 400
+let bob: string; // 300
+let soldOut: string;
+
+beforeAll(async () => {
+  wig = (await Product.create({ name: 'Wig', description: 'x', price: 500, salePrice: 400, category: 'Wigs' }))._id.toString();
+  bob = (await Product.create({ name: 'Bob', description: 'x', price: 300, category: 'Wigs' }))._id.toString();
+  soldOut = (await Product.create({ name: 'Gone', description: 'x', price: 1, category: 'Wigs', isSoldOut: true }))._id.toString();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const placeGuestOrder = (items: unknown, guestInfo: unknown = guest) =>
+  call(orders.POST, 'POST', '/api/orders', { body: { shippingAddress: ship, items, guest: guestInfo } });
+
+// Fakes Paystack's API: returns `data` for any call to api.paystack.co
+const stubPaystack = (data: Record<string, unknown>, ok = true) => {
+  const fetchMock = vi.fn(async () =>
+    Response.json(ok ? { status: true, data } : { status: false, message: 'Paystack said no' }, { status: ok ? 200 : 400 }),
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+};
+
+describe('placing orders', () => {
+  it('prices a logged-in order from the database and server cart, then empties the cart', async () => {
+    const { token } = await createUser();
+    await call(cart.POST, 'POST', '/api/cart', { token, body: { productId: wig, quantity: 2 } });
+
+    // Submitted items and prices are ignored when the server cart has items
+    const res = await call(orders.POST, 'POST', '/api/orders', {
+      token,
+      body: { shippingAddress: ship, items: [{ product: bob, quantity: 1, price: 1 }] },
+    });
+    expect(res.status).toBe(201);
+    expect(res.data.order.totalAmount).toBe(800); // 2 × sale price 400
+    expect(res.data.order.orderNumber).toMatch(/^SBH-[2-9A-HJ-NP-Z]{8}$/);
+    expect(res.data.guestToken).toBeUndefined();
+    expect(res.data.order.accessTokenHash).toBeUndefined();
+
+    const emptied = await call(cart.GET, 'GET', '/api/cart', { token });
+    expect(emptied.data.items).toHaveLength(0);
+  });
+
+  it('places a guest order, merging duplicate lines', async () => {
+    const res = await placeGuestOrder([
+      { product: bob, quantity: 1 },
+      { product: bob, quantity: 2 },
+    ]);
+    expect(res.status).toBe(201);
+    expect(res.data.order.totalAmount).toBe(900);
+    expect(res.data.order.items).toHaveLength(1);
+    expect(res.data.order.guest.email).toBe('guest@example.com');
+    expect(res.data.guestToken).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('rejects incomplete guests, bad items and sold-out products', async () => {
+    expect((await placeGuestOrder([{ product: bob, quantity: 1 }], { name: 'x', email: 'bad', phone: '1' })).status).toBe(400);
+    expect((await placeGuestOrder([])).status).toBe(400);
+    expect((await placeGuestOrder([{ product: 'nope', quantity: 1 }])).status).toBe(400);
+    expect((await placeGuestOrder([{ product: bob, quantity: 51 }])).status).toBe(400);
+    expect((await placeGuestOrder([{ product: '64b000000000000000000099', quantity: 1 }])).status).toBe(400);
+    const gone = await placeGuestOrder([{ product: soldOut, quantity: 1 }]);
+    expect(gone.status).toBe(400);
+    expect(gone.data.message).toContain('sold out');
+  });
+});
+
+describe('guest tracking and claiming', () => {
+  it('tracks by token or by order number + email, then lets an account claim it once', async () => {
+    const placed = await placeGuestOrder([{ product: bob, quantity: 1 }]);
+    const { guestToken } = placed.data;
+    const { orderNumber } = placed.data.order;
+
+    const byToken = await call(trackByToken.GET, 'GET', 'x', { params: { token: guestToken } });
+    expect(byToken.status).toBe(200);
+    expect(byToken.data).toMatchObject({ orderNumber, isClaimed: false });
+    expect(byToken.data.items[0].product.name).toBe('Bob');
+    expect(byToken.data.guest).toEqual({ name: 'Guest' }); // no email or phone
+
+    const lookup = (email: string) =>
+      call(track.POST, 'POST', '/api/orders/track', { body: { orderNumber: orderNumber.toLowerCase(), email } });
+    expect((await lookup('guest@example.com')).status).toBe(200);
+    expect((await lookup('someone@example.com')).status).toBe(404);
+    expect((await call(trackByToken.GET, 'GET', 'x', { params: { token: 'f'.repeat(64) } })).status).toBe(404);
+
+    const { token } = await createUser();
+    expect((await call(claim.POST, 'POST', '/api/orders/claim', { token, body: { token: guestToken } })).status).toBe(200);
+    expect((await call(claim.POST, 'POST', '/api/orders/claim', { token, body: { token: guestToken } })).status).toBe(404);
+  });
+});
+
+describe('viewing and managing orders', () => {
+  it('only the owner or an admin can view an order', async () => {
+    const owner = await createUser();
+    const stranger = await createUser();
+    const admin = await createUser({ role: 'admin' });
+    await call(cart.POST, 'POST', '/api/cart', { token: owner.token, body: { productId: bob, quantity: 1 } });
+    const id = (await call(orders.POST, 'POST', '/api/orders', { token: owner.token, body: { shippingAddress: ship } })).data.order._id;
+
+    const view = (token: string) => call(orderById.GET, 'GET', 'x', { token, params: { id } });
+    expect((await view(owner.token)).status).toBe(200);
+    expect((await view(stranger.token)).status).toBe(403);
+    expect((await view(admin.token)).status).toBe(200);
+    expect((await call(orders.GET, 'GET', '/api/orders', { token: owner.token })).data).toHaveLength(1);
+  });
+
+  it('lets customers cancel only unpaid pending/processing orders', async () => {
+    const owner = await createUser();
+    const admin = await createUser({ role: 'admin' });
+    const place = async () => {
+      await call(cart.POST, 'POST', '/api/cart', { token: owner.token, body: { productId: bob, quantity: 1 } });
+      return (await call(orders.POST, 'POST', '/api/orders', { token: owner.token, body: { shippingAddress: ship } })).data.order._id;
+    };
+    const cancel = (token: string, id: string) => call(orderCancel.PUT, 'PUT', 'x', { token, params: { id } });
+
+    const unpaid = await place();
+    expect((await cancel(owner.token, unpaid)).data.status).toBe('cancelled');
+
+    const paid = await place();
+    await Order.updateOne({ _id: paid }, { paymentStatus: 'paid' });
+    expect((await cancel(owner.token, paid)).status).toBe(400);
+    expect((await cancel(admin.token, paid)).status).toBe(200);
+
+    const shipped = await place();
+    await Order.updateOne({ _id: shipped }, { status: 'shipped' });
+    expect((await cancel(admin.token, shipped)).status).toBe(400);
+  });
+
+  it('admins filter, update status and delete', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const customer = await createUser();
+    const placed = await placeGuestOrder([{ product: bob, quantity: 1 }]);
+    const id = placed.data.order._id;
+
+    expect((await call(allOrders.GET, 'GET', '/api/orders/all', { token: customer.token })).status).toBe(403);
+    const filtered = await call(allOrders.GET, 'GET', '/api/orders/all?status=pending&paymentStatus=unpaid', { token: admin.token });
+    expect(filtered.data.map((o: { _id: string }) => o._id)).toContain(id);
+
+    const status = (body: unknown) => call(orderStatus.PUT, 'PUT', 'x', { token: admin.token, body, params: { id } });
+    expect((await status({})).status).toBe(400);
+    expect((await status({ status: 'teleported' })).status).toBe(400);
+    expect((await status({ status: 'Shipped' })).data.order.status).toBe('shipped');
+
+    expect((await call(orderById.DELETE, 'DELETE', 'x', { token: admin.token, params: { id } })).status).toBe(200);
+    expect((await call(orderById.DELETE, 'DELETE', 'x', { token: admin.token, params: { id } })).status).toBe(404);
+  });
+});
+
+describe('payments', () => {
+  it('initializes a Paystack payment with the 1.95% fee passed on', async () => {
+    const placed = await placeGuestOrder([{ product: bob, quantity: 1 }]); // 300
+    const orderId = placed.data.order._id;
+    const fetchMock = stubPaystack({ authorization_url: 'https://checkout.paystack.com/x', access_code: 'ac', reference: 'ref-1' });
+
+    const wrongToken = await call(initialize.POST, 'POST', '/api/payments/initialize', {
+      body: { orderId, guestToken: 'f'.repeat(64) },
+    });
+    expect(wrongToken.status).toBe(403);
+
+    const res = await call(initialize.POST, 'POST', '/api/payments/initialize', {
+      body: { orderId, guestToken: placed.data.guestToken },
+    });
+    expect(res.status).toBe(200);
+    expect(res.data).toMatchObject({ reference: 'ref-1', chargedAmount: 305.97, processingFee: 5.97 });
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.paystack.co/transaction/initialize');
+    const sent = JSON.parse(String(init.body));
+    expect(sent).toMatchObject({ email: 'guest@example.com', amount: 30597, currency: 'GHS' });
+    expect(sent.callback_url).toBe('http://localhost:3000/checkout/success');
+
+    const saved = await Order.findById(orderId);
+    expect(saved).toMatchObject({ paystackReference: 'ref-1', chargedAmount: 305.97 });
+  });
+
+  it('reports Paystack failures as a 500', async () => {
+    const placed = await placeGuestOrder([{ product: bob, quantity: 1 }]);
+    stubPaystack({}, false);
+    const res = await call(initialize.POST, 'POST', '/api/payments/initialize', {
+      body: { orderId: placed.data.order._id, guestToken: placed.data.guestToken },
+    });
+    expect(res.status).toBe(500);
+    expect(res.data.error).toBe('Paystack said no');
+  });
+
+  it('verifies a payment once, refusing underpayment', async () => {
+    const owner = await createUser();
+    await call(cart.POST, 'POST', '/api/cart', { token: owner.token, body: { productId: bob, quantity: 1 } });
+    const orderId = (await call(orders.POST, 'POST', '/api/orders', { token: owner.token, body: { shippingAddress: ship } })).data.order._id;
+    await Order.updateOne({ _id: orderId }, { chargedAmount: 305.97 });
+
+    stubPaystack({ status: 'success', amount: 30000, metadata: { orderId } });
+    const under = await call(verify.GET, 'GET', 'x', { params: { reference: 'r' } });
+    expect(under.status).toBe(400);
+
+    stubPaystack({ status: 'success', amount: 30597, metadata: { orderId } });
+    const ok = await call(verify.GET, 'GET', 'x', { params: { reference: 'r' } });
+    expect(ok.status).toBe(200);
+    expect(ok.data.order).toMatchObject({ paymentStatus: 'paid', status: 'processing' });
+
+    const again = await call(initialize.POST, 'POST', '/api/payments/initialize', { token: owner.token, body: { orderId } });
+    expect(again.status).toBe(400);
+  });
+
+  it('does not revive a cancelled order when its payment arrives', async () => {
+    const placed = await placeGuestOrder([{ product: bob, quantity: 1 }]);
+    const orderId = placed.data.order._id;
+    await Order.updateOne({ _id: orderId }, { status: 'cancelled' });
+    stubPaystack({ status: 'success', amount: 30000, metadata: { orderId } });
+    const res = await call(verify.GET, 'GET', 'x', { params: { reference: 'r' } });
+    expect(res.data.order).toMatchObject({ paymentStatus: 'paid', status: 'cancelled' });
+  });
+});
+
+describe('Paystack webhook', () => {
+  const sign = (body: string) => crypto.createHmac('sha512', 'sk_test_dummy').update(body).digest('hex');
+  const send = (payload: unknown, signature?: string) => {
+    const rawBody = JSON.stringify(payload);
+    return call(webhook.POST, 'POST', '/api/payments/webhook', {
+      rawBody,
+      headers: { 'x-paystack-signature': signature ?? sign(rawBody) },
+    });
+  };
+
+  it('rejects a bad signature', async () => {
+    expect((await send({ event: 'charge.success', data: {} }, 'bad')).status).toBe(401);
+  });
+
+  it('marks orders paid and refunded', async () => {
+    const placed = await placeGuestOrder([{ product: bob, quantity: 1 }]);
+    const orderId = placed.data.order._id;
+
+    expect((await send({ event: 'charge.success', data: { amount: 30000, metadata: { orderId } } })).status).toBe(200);
+    expect(await Order.findById(orderId)).toMatchObject({ paymentStatus: 'paid', status: 'processing' });
+
+    await send({ event: 'refund.processed', data: { metadata: { orderId } } });
+    expect((await Order.findById(orderId))?.paymentStatus).toBe('refunded');
+  });
+
+  it('acknowledges events it cannot use', async () => {
+    expect((await send({ event: 'charge.success', data: { metadata: { orderId: 'nope' } } })).status).toBe(200);
+  });
+});
