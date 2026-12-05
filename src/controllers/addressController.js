@@ -1,5 +1,33 @@
 const Address = require('../models/Address');
 
+// The only fields a customer may set on an address. Anything else in the
+// request body (user, _id, timestamps...) is ignored, so an address can never
+// be moved to another account.
+const TEXT_FIELDS = ['name', 'phone', 'region', 'city', 'street', 'gpsAddress'];
+const REQUIRED_FIELDS = ['name', 'phone', 'region', 'city', 'street'];
+const MAX_FIELD_LENGTH = 200;
+
+// Returns { fields } with trimmed, allowed values only, or { error }.
+// With `partial`, missing fields are left out (for updates).
+const pickAddressFields = (body, { partial }) => {
+  const fields = {};
+  for (const key of TEXT_FIELDS) {
+    const value = body[key];
+    if (value === undefined) continue;
+    if (value === null) { fields[key] = ''; continue; }
+    if (typeof value !== 'string') return { error: `${key} must be text` };
+    const trimmed = value.trim();
+    if (trimmed.length > MAX_FIELD_LENGTH) return { error: `${key} is too long` };
+    fields[key] = trimmed;
+  }
+  for (const key of REQUIRED_FIELDS) {
+    const missing = partial ? fields[key] === '' : !fields[key];
+    if (missing) return { error: 'Name, phone, region, city, and street are required' };
+  }
+  if (body.isDefault !== undefined) fields.isDefault = body.isDefault === true;
+  return { fields };
+};
+
 // GET /api/addresses — Get all addresses for user
 const getAddresses = async (req, res) => {
   try {
@@ -13,16 +41,14 @@ const getAddresses = async (req, res) => {
 // POST /api/addresses — Create new address
 const createAddress = async (req, res) => {
   try {
-    const { name, phone, region, city, street, gpsAddress, isDefault } = req.body;
-    
-    if (!name || !phone || !region || !city || !street) {
-      return res.status(400).json({ message: 'Name, phone, region, city, and street are required' });
-    }
+    const { fields, error } = pickAddressFields(req.body, { partial: false });
+    if (error) return res.status(400).json({ message: error });
 
     const address = await Address.create({
-      user: req.user.id, name, phone, region, city, street,
-      gpsAddress: gpsAddress || '',
-      isDefault: isDefault || false
+      gpsAddress: '',
+      isDefault: false,
+      ...fields,
+      user: req.user.id,
     });
 
     res.status(201).json(address);
@@ -37,7 +63,10 @@ const updateAddress = async (req, res) => {
     const address = await Address.findOne({ _id: req.params.id, user: req.user.id });
     if (!address) return res.status(404).json({ message: 'Address not found' });
 
-    Object.assign(address, req.body);
+    const { fields, error } = pickAddressFields(req.body, { partial: true });
+    if (error) return res.status(400).json({ message: error });
+
+    Object.assign(address, fields);
     await address.save();
     res.json(address);
   } catch (error) {
