@@ -3,6 +3,26 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const Order = require('../models/Order');
 const Address = require('../models/Address');
+const { EMAIL_REGEX } = require('../utils/orderAccess');
+
+const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 128;
+
+// Case-insensitive match so accounts created before emails were lower-cased
+// can still sign in and are still found by duplicate checks.
+const EMAIL_COLLATION = { locale: 'en', strength: 2 };
+
+const normalizeEmail = (email) => (typeof email === 'string' ? email.trim().toLowerCase() : '');
+
+const passwordError = (password) => {
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
+    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters`;
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    return `Password must be at most ${MAX_PASSWORD_LENGTH} characters`;
+  }
+  return null;
+};
 
 const generateToken = (user) => {
   return jwt.sign(
@@ -13,20 +33,27 @@ const generateToken = (user) => {
 };
 
 const registerUser = async (req, res) => {
-  const { name, email, password, phone } = req.body;
+  const { password, phone } = req.body;
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const email = normalizeEmail(req.body.email);
+
+  if (!name) return res.status(400).json({ message: 'Name is required' });
+  if (!EMAIL_REGEX.test(email)) return res.status(400).json({ message: 'Please provide a valid email address' });
+  const pwError = passwordError(password);
+  if (pwError) return res.status(400).json({ message: pwError });
 
   try {
-    const userExists = await User.findOne({ email });
+    const userExists = await User.findOne({ email }).collation(EMAIL_COLLATION);
     if (userExists) return res.status(400).json({ message: 'User already exists' });
 
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
     const user = await User.create({
-      name,
+      name: name.slice(0, 100),
       email,
       password: hashedPassword,
-      phone: phone || '',
+      phone: typeof phone === 'string' ? phone.trim().slice(0, 30) : '',
     });
 
     const token = generateToken(user);
@@ -44,10 +71,15 @@ const registerUser = async (req, res) => {
 };
 
 const loginUser = async (req, res) => {
-  const { email, password } = req.body;
+  const email = normalizeEmail(req.body.email);
+  const { password } = req.body;
+
+  if (!email || typeof password !== 'string' || !password) {
+    return res.status(400).json({ message: 'Invalid email or password' });
+  }
 
   try {
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email }).collation(EMAIL_COLLATION);
     if (!user) return res.status(400).json({ message: 'Invalid email or password' });
 
     // Check if user account is disabled
@@ -89,8 +121,18 @@ const updateProfile = async (req, res) => {
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    if (req.body.name) user.name = req.body.name;
-    if (req.body.email) user.email = req.body.email;
+    if (typeof req.body.name === 'string' && req.body.name.trim()) {
+      user.name = req.body.name.trim().slice(0, 100);
+    }
+    if (req.body.email !== undefined && req.body.email !== '') {
+      const email = normalizeEmail(req.body.email);
+      if (!EMAIL_REGEX.test(email)) {
+        return res.status(400).json({ message: 'Please provide a valid email address' });
+      }
+      const taken = await User.findOne({ email, _id: { $ne: user._id } }).collation(EMAIL_COLLATION);
+      if (taken) return res.status(400).json({ message: 'That email is already in use' });
+      user.email = email;
+    }
     if (req.body.phone !== undefined) user.phone = req.body.phone;
 
     await user.save();
@@ -106,9 +148,11 @@ const updateProfile = async (req, res) => {
 const changePassword = async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
-    if (!currentPassword || !newPassword) {
+    if (typeof currentPassword !== 'string' || !currentPassword || !newPassword) {
       return res.status(400).json({ message: 'Current and new password are required' });
     }
+    const pwError = passwordError(newPassword);
+    if (pwError) return res.status(400).json({ message: pwError });
 
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: 'User not found' });

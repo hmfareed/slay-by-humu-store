@@ -57,6 +57,12 @@ export default function LoginPage() {
       return;
     }
 
+    // Password length for registration (matches the server's rule)
+    if (!isLogin && formData.password.length < 8) {
+      showNotification('Password must be at least 8 characters.', 'error');
+      return;
+    }
+
     setLoading(true);
 
     const url = isLogin 
