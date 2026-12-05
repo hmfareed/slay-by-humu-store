@@ -2,6 +2,7 @@ const Order = require('../models/Order');
 const Product = require('../models/Product');
 const User = require('../models/User');
 const { createNotification } = require('./notificationController');
+const { REVENUE_MATCH, revenueCond } = require('../utils/revenue');
 
 const getOverviewStats = async (req, res) => {
   try {
@@ -32,27 +33,30 @@ const getOverviewStats = async (req, res) => {
       Product.countDocuments(), // total products is usually all-time
       Product.countDocuments({ stock: { $lt: 10 } }),
       
-      // MongoDB Aggregation for total revenue across all orders
+      // Revenue counts only paid, non-cancelled orders (see utils/revenue.js)
       Order.aggregate([
-        { $match: { createdAt: { $gte: startDate } } },
+        { $match: { createdAt: { $gte: startDate }, ...REVENUE_MATCH } },
         { $group: { _id: null, totalRevenue: { $sum: "$totalAmount" } } }
       ]),
       
       // Fetch only the latest 5 orders instead of all orders
       Order.find({ createdAt: { $gte: startDate } }).sort({ createdAt: -1 }).limit(5),
       
-      // Group orders by time for the chart
+      // Group orders by time for the chart. `orders` counts every order placed;
+      // `revenue` only sums orders that count as revenue.
       Order.aggregate([
         { $match: { createdAt: { $gte: startDate } } },
         {
           $group: {
             _id: { $dateToString: { format: range === '1d' || range === '1w' || range === '2w' ? "%Y-%m-%d" : "%Y-%m", date: "$createdAt" } },
-            revenue: { $sum: "$totalAmount" },
+            revenue: { $sum: { $cond: [revenueCond('$'), "$totalAmount", 0] } },
             orders: { $sum: 1 }
           }
         },
-        { $sort: { "_id": 1 } },
-        { $limit: range === '1d' || range === '1w' ? 14 : (range === '2w' || range === '1m' ? 30 : 12) }
+        // Keep the most recent buckets, then put them back in date order
+        { $sort: { "_id": -1 } },
+        { $limit: range === '1d' || range === '1w' ? 14 : (range === '2w' || range === '1m' ? 30 : 12) },
+        { $sort: { "_id": 1 } }
       ])
     ]);
 
@@ -64,17 +68,6 @@ const getOverviewStats = async (req, res) => {
       orders: item.orders
     }));
 
-    // Example dummy data fallback if recent sales trend is empty:
-    const defaultData = [
-      { name: 'Jan', revenue: 4000, orders: 24 },
-      { name: 'Feb', revenue: 3000, orders: 13 },
-      { name: 'Mar', revenue: 2000, orders: 98 },
-      { name: 'Apr', revenue: 2780, orders: 39 },
-      { name: 'May', revenue: 1890, orders: 48 },
-      { name: 'Jun', revenue: 2390, orders: 38 },
-      { name: 'Jul', revenue: 3490, orders: 43 },
-    ];
-
     res.status(200).json({
       success: true,
       data: {
@@ -84,7 +77,7 @@ const getOverviewStats = async (req, res) => {
         totalProducts,
         lowStockCount,
         recentActivity,
-        salesTrend: formattedTrend.length > 0 ? formattedTrend : defaultData
+        salesTrend: formattedTrend
       }
     });
 

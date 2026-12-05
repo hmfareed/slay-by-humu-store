@@ -18,6 +18,7 @@ interface UserProfile {
   createdAt: string;
   totalOrders: number;
   totalSpent: number;
+  paidOrders?: number;
   orders: any[];
   addresses: any[];
 }
@@ -246,7 +247,7 @@ export default function CustomerProfilePage() {
             { label: 'Total Orders', value: user.totalOrders, icon: ShoppingBag, isCurrency: false },
             { label: 'Total Expenditure', value: `₵${Number(user.totalSpent || 0).toLocaleString()}`, icon: DollarSign, isCurrency: true },
             { label: 'Saved Addresses', value: user.addresses?.length || 0, icon: MapPin, isCurrency: false },
-            { label: 'Avg. Transaction', value: user.totalOrders > 0 ? `₵${Math.round(user.totalSpent / user.totalOrders).toLocaleString()}` : '₵0', icon: DollarSign, isCurrency: true },
+            { label: 'Avg. Transaction', value: (user.paidOrders ?? 0) > 0 ? `₵${Math.round(user.totalSpent / (user.paidOrders as number)).toLocaleString()}` : '₵0', icon: DollarSign, isCurrency: true },
           ].map((stat, i) => {
             const Icon = stat.icon;
             return (
