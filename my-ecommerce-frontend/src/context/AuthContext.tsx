@@ -150,11 +150,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (token && user?._id) {
       console.log('🔄 Initializing WebSocket connection...');
+      // The server authenticates the socket with this token and joins our room itself
+      socket.auth = { token };
       socket.connect();
       
       socket.on('connect', () => {
         console.log('✅ WebSocket successfully connected! Socket ID:', socket.id);
-        socket.emit('join', user._id);
       });
 
       socket.on('connect_error', (err) => {
