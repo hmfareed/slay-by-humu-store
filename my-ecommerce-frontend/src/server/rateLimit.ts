@@ -1,6 +1,7 @@
 import { Ratelimit } from '@upstash/ratelimit';
-import { Redis } from '@upstash/redis';
+import type { Redis } from '@upstash/redis';
 import { fail } from './http';
+import { getRedis, resetRedis } from './redis';
 
 // Per-IP fixed-window rate limits.
 //
@@ -33,20 +34,8 @@ const clientIp = (req: Request) => {
 const tooMany = (message: string, resetAt: number) =>
   fail(429, message, { 'Retry-After': String(Math.max(1, Math.ceil((resetAt - Date.now()) / 1000))) });
 
-let redis: Redis | null | undefined;
-const getRedis = () => {
-  if (redis === undefined) {
-    const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-    const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
-    redis = url && token ? new Redis({ url, token }) : null;
-  }
-  return redis;
-};
-
 // For tests: forget the Redis client so environment changes take effect
-export const resetRateLimitBackend = () => {
-  redis = undefined;
-};
+export const resetRateLimitBackend = resetRedis;
 
 function memoryLimiter({ windowMs, max }: Options) {
   const hits = new Map<string, { count: number; resetAt: number }>();
