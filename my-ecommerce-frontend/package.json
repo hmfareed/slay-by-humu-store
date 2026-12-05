@@ -11,18 +11,22 @@
   "dependencies": {
     "@studio-freight/react-lenis": "^0.0.47",
     "axios": "^1.15.0",
+    "bcryptjs": "^3.0.0",
+    "cloudinary": "^2.9.0",
     "framer-motion": "^12.38.0",
+    "jsonwebtoken": "^9.0.2",
     "lucide-react": "^1.8.0",
+    "mongoose": "^8.8.0",
     "next": "^16.2.4",
     "next-themes": "^0.4.6",
     "react": "19.0.0",
     "react-dom": "19.0.0",
     "recharts": "^3.8.1",
-    "socket.io-client": "^4.8.3",
     "zustand": "^5.0.12"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.0.0",
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
