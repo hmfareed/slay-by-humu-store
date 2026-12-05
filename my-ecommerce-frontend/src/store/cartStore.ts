@@ -32,6 +32,9 @@ interface CartStore {
   setItems: (items: CartItem[]) => void;
 }
 
+// Same per-item limit the server enforces for carts and checkout
+const MAX_QTY_PER_ITEM = 50;
+
 export const useCartStore = create<CartStore>((set, get) => ({
   items: [],
 
@@ -45,7 +48,7 @@ export const useCartStore = create<CartStore>((set, get) => ({
       const existing = state.items.findIndex(item => item.product._id === product._id);
       if (existing !== -1) {
         const updated = [...state.items];
-        updated[existing].quantity += (product.quantity || 1);
+        updated[existing].quantity = Math.min(updated[existing].quantity + (product.quantity || 1), MAX_QTY_PER_ITEM);
         return { items: updated };
       } else {
         return { items: [...state.items, { product, quantity: product.quantity || 1 }] };
@@ -94,6 +97,7 @@ export const useCartStore = create<CartStore>((set, get) => ({
       await get().removeItem(productId);
       return;
     }
+    quantity = Math.min(quantity, MAX_QTY_PER_ITEM);
 
     // Optimistic UI update
     set((state) => {
