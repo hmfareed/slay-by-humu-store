@@ -1,0 +1,40 @@
+import bcrypt from 'bcryptjs';
+import { handler, json, fail, isObjectId } from '@/src/server/http';
+import { requireAdmin } from '@/src/server/auth';
+import { User } from '@/src/server/models';
+import { createNotification } from '@/src/server/notifications';
+import { generateTemporaryPassword } from '@/src/server/users';
+
+// POST /api/users/:id/password-reset — give a customer who is locked out a
+// temporary password (admin). The password is returned once, for the admin to
+// pass on (WhatsApp, a call); only its hash is stored.
+export const POST = handler<{ id: string }>(async (req, { id }) => {
+  const admin = await requireAdmin(req);
+  if (!isObjectId(id)) return fail(400, 'Invalid user');
+
+  const user = await User.findById(id);
+  if (!user) return fail(404, 'User not found');
+
+  // Admins change their own password in Settings; one admin can't take over another's account
+  if (user._id.toString() === admin.id) return fail(400, 'Change your own password in Settings');
+  if (user.role === 'admin') return fail(400, "Cannot reset another admin's password");
+
+  const temporaryPassword = generateTemporaryPassword();
+  user.password = await bcrypt.hash(temporaryPassword, await bcrypt.genSalt(10));
+  await user.save();
+  console.log(`Admin ${admin.id} reset the password for user ${user._id}`);
+
+  await createNotification(
+    user._id,
+    'Your password was reset 🔑',
+    'The store set a temporary password for your account. Please choose a new one in Account → Settings.',
+    'account',
+  );
+
+  // Never cached: the response holds a working password
+  return json(
+    { message: 'Temporary password created', temporaryPassword },
+    200,
+    { 'Cache-Control': 'no-store' },
+  );
+});

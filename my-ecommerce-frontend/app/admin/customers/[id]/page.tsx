@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { API_URL } from '@/src/lib/api';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Mail, Phone, Calendar, MapPin, ShoppingBag, DollarSign, UserX, UserCheck, Trash2, CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { ArrowLeft, Mail, Phone, Calendar, MapPin, ShoppingBag, DollarSign, UserX, UserCheck, Trash2, CheckCircle2, AlertCircle, X, KeyRound, Copy, Check } from 'lucide-react';
 
 interface UserProfile {
   _id: string;
@@ -32,6 +32,10 @@ export default function CustomerProfilePage() {
 
   // System popup state (no browser confirm/alert)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  // Shown once after a reset, then forgotten when the dialog closes
+  const [tempPassword, setTempPassword] = useState<string | null>(null);
+  const [copied, setCopied] = useState<'password' | 'message' | null>(null);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const showToast = (type: 'success' | 'error', message: string) => {
@@ -97,6 +101,49 @@ export default function CustomerProfilePage() {
       showToast('error', 'Network error while deleting client');
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const handleResetConfirmed = async () => {
+    if (!user) return;
+    setActionLoading(true);
+    try {
+      const res = await fetch(`${API_URL}/users/${user._id}/password-reset`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.temporaryPassword) {
+        setTempPassword(data.temporaryPassword);
+      } else {
+        setShowResetConfirm(false);
+        showToast('error', data.message || 'Failed to reset password');
+      }
+    } catch (error) {
+      console.error(error);
+      setShowResetConfirm(false);
+      showToast('error', 'Network error while resetting password');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const closeResetDialog = () => {
+    setShowResetConfirm(false);
+    setTempPassword(null);
+    setCopied(null);
+  };
+
+  const resetMessage = (password: string) =>
+    `Hi ${user?.name.split(' ')[0] || 'there'}, we've reset your Slay by Humu password.\n\n` +
+    `Sign in with your email (${user?.email}) and this temporary password: ${password}\n\n` +
+    `Then please choose a new password in Account → Settings.`;
+
+  const copy = async (what: 'password' | 'message') => {
+    if (!tempPassword) return;
+    try {
+      await navigator.clipboard.writeText(what === 'password' ? tempPassword : resetMessage(tempPassword));
+      setCopied(what);
+      setTimeout(() => setCopied((prev) => (prev === what ? null : prev)), 2000);
+    } catch {
+      showToast('error', 'Could not copy. Select the password and copy it by hand.');
     }
   };
 
@@ -211,7 +258,7 @@ export default function CustomerProfilePage() {
           </div>
           {/* Actions */}
           {user.role !== 'admin' && (
-            <div className="flex gap-2 flex-shrink-0 self-start">
+            <div className="flex flex-wrap gap-2 flex-shrink-0 self-start">
               <button
                 onClick={handleToggleStatus}
                 disabled={actionLoading}
@@ -222,6 +269,13 @@ export default function CustomerProfilePage() {
                 }`}
               >
                 {user.isActive ? <><UserX size={14} /> Suspend</> : <><UserCheck size={14} /> Reinstate</>}
+              </button>
+              <button
+                onClick={() => setShowResetConfirm(true)}
+                disabled={actionLoading}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider border border-[#C5A059]/40 text-[#A8853F] hover:bg-[#C5A059]/10 dark:text-[#C5A059] active:scale-95 transition-all"
+              >
+                <KeyRound size={14} /> Reset Password
               </button>
               <button
                 onClick={() => setShowDeleteConfirm(true)}
@@ -399,6 +453,107 @@ export default function CustomerProfilePage() {
                   No, Keep Client
                 </button>
               </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Password Reset Dialog: confirm, then show the temporary password once */}
+      <AnimatePresence>
+        {showResetConfirm && (
+          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => !actionLoading && !tempPassword && closeResetDialog()}
+              className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0, y: 10 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.95, opacity: 0, y: 10 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="reset-dialog-title"
+              className="relative w-full max-w-md bg-white dark:bg-[#121212] rounded-2xl p-7 shadow-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden"
+            >
+              <div className="w-12 h-12 rounded-full bg-[#C5A059]/10 flex items-center justify-center mb-4 mx-auto text-[#C5A059]">
+                <KeyRound size={22} />
+              </div>
+
+              {!tempPassword ? (
+                <>
+                  <div className="text-center mb-6">
+                    <h3 id="reset-dialog-title" className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-2">Reset Password?</h3>
+                    <p className="text-zinc-500 dark:text-zinc-400 text-xs leading-relaxed">
+                      This sets a temporary password for <span className="font-semibold text-zinc-900 dark:text-white">&ldquo;{user.name}&rdquo;</span>.
+                      Their current password stops working straight away.
+                    </p>
+                    <p className="text-zinc-500 dark:text-zinc-400 text-xs leading-relaxed mt-2">
+                      Only do this when the customer has asked you to, and you&apos;re sure it&apos;s them.
+                    </p>
+                  </div>
+                  <div className="flex flex-col gap-2.5">
+                    <button
+                      onClick={handleResetConfirmed}
+                      disabled={actionLoading}
+                      className="w-full py-3 bg-zinc-900 hover:bg-zinc-800 dark:bg-[#C5A059] dark:hover:bg-[#b8924d] dark:text-zinc-900 active:scale-[0.98] text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
+                    >
+                      {actionLoading ? (
+                        <>
+                          <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                          Resetting...
+                        </>
+                      ) : (
+                        'Yes, Reset Password'
+                      )}
+                    </button>
+                    <button
+                      onClick={closeResetDialog}
+                      disabled={actionLoading}
+                      className="w-full py-3 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:scale-[0.98] text-zinc-900 dark:text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="text-center mb-5">
+                    <h3 id="reset-dialog-title" className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-2">Temporary Password</h3>
+                    <p className="text-zinc-500 dark:text-zinc-400 text-xs leading-relaxed">
+                      Send this to {user.name.split(' ')[0]} privately, for example on WhatsApp.
+                    </p>
+                  </div>
+                  <div className="mb-3 py-4 px-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-center font-mono text-2xl font-semibold tracking-wider text-zinc-900 dark:text-white select-all">
+                    {tempPassword}
+                  </div>
+                  <p className="text-amber-600 dark:text-amber-400 text-[11px] font-semibold text-center mb-5">
+                    It won&apos;t be shown again once you close this.
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5 mb-2.5">
+                    <button
+                      onClick={() => copy('password')}
+                      className="py-3 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:scale-[0.98] text-zinc-900 dark:text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2"
+                    >
+                      {copied === 'password' ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Password</>}
+                    </button>
+                    <button
+                      onClick={() => copy('message')}
+                      className="py-3 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:scale-[0.98] text-zinc-900 dark:text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2"
+                    >
+                      {copied === 'message' ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Message</>}
+                    </button>
+                  </div>
+                  <button
+                    onClick={closeResetDialog}
+                    className="w-full py-3 bg-zinc-900 hover:bg-zinc-800 dark:bg-[#C5A059] dark:hover:bg-[#b8924d] dark:text-zinc-900 active:scale-[0.98] text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all"
+                  >
+                    Done
+                  </button>
+                </>
+              )}
             </motion.div>
           </div>
         )}
