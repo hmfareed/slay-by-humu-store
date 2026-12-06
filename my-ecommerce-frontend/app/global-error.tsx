@@ -5,6 +5,7 @@ import { Inter, Playfair_Display } from 'next/font/google';
 import './globals.css';
 import { StatusScreen } from '@/components/StatusScreen';
 import { whatsappLink } from '@/src/lib/contact';
+import { reportError } from '@/src/lib/reportError';
 
 // The last resort, shown when the root layout itself fails. It replaces the
 // whole document, so it brings its own <html>, fonts and styles.
@@ -20,6 +21,8 @@ export default function GlobalError({
 }) {
   useEffect(() => {
     console.error(error);
+    // Server errors are already recorded on the server; this sends browser ones
+    reportError(error);
   }, [error]);
 
   const reference = error.digest;

@@ -75,7 +75,9 @@ export default function PrivacyPolicyPage() {
               </li>
               <li>
                 <strong>Technical information:</strong> your device&apos;s IP address, which we use to block abuse (such as repeated
-                password guessing), and the basic records our hosting provider keeps of requests to the site.
+                password guessing), the basic records our hosting provider keeps of requests to the site, and reports of errors that
+                happen while you use it (which page and what went wrong, with no name, contact details or IP address) so we can fix
+                them.
               </li>
             </List>
           </Section>
@@ -87,6 +89,7 @@ export default function PrivacyPolicyPage() {
               <li>To process payments and refunds, and to keep the records the law requires for sales.</li>
               <li>To show your reviews to other shoppers.</li>
               <li>To keep the store and your account secure and to prevent fraud and abuse.</li>
+              <li>To find and fix problems on the site.</li>
             </List>
             <p>
               We don&apos;t sell your information, we don&apos;t show ads, and we don&apos;t use advertising or analytics trackers. We
@@ -128,6 +131,7 @@ export default function PrivacyPolicyPage() {
               <li>Account details, saved addresses, cart and wishlist: for as long as you have an account.</li>
               <li>Orders: for as long as we need them for accounting, tax and legal reasons, even if you delete your account.</li>
               <li>IP addresses used to block abuse: for up to one hour.</li>
+              <li>Error reports: deleted 30 days after the error last happened.</li>
               <li>Messages on WhatsApp: in our WhatsApp chats until we delete them.</li>
             </List>
           </Section>

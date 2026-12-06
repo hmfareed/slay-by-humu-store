@@ -1,5 +1,6 @@
 import { handler, json } from '@/src/server/http';
 import { requireAdmin } from '@/src/server/auth';
+import { recordError } from '@/src/server/errorLog';
 import { Order, Product, User } from '@/src/server/models';
 import { REVENUE_MATCH, revenueCond } from '@/src/server/revenue';
 
@@ -73,6 +74,7 @@ export const GET = handler(async (req) => {
     });
   } catch (error) {
     console.error('Error fetching admin stats:', error);
+    await recordError({ source: 'api', error, path: '/api/admin/stats', method: 'GET' });
     return json({ message: 'Failed to fetch admin stats' }, 500);
   }
 });

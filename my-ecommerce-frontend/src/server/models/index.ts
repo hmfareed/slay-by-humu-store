@@ -10,3 +10,4 @@ export * from './Wishlist';
 export * from './Review';
 export * from './Notification';
 export * from './StoreSettings';
+export * from './ErrorEvent';

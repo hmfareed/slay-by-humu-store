@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { connectDB } from './db';
+import { recordError } from './errorLog';
 
 // An error whose message is safe to show to the client, with its HTTP status.
 export class HttpError extends Error {
@@ -80,6 +81,7 @@ export function handler<P extends Record<string, string> = Record<string, string
     } catch (error) {
       if (error instanceof HttpError) return fail(error.status, error.message);
       console.error(`${req.method} ${req.nextUrl.pathname} failed:`, error);
+      await recordError({ source: 'api', error, path: req.nextUrl.pathname, method: req.method });
       return fail(500, errorMessage(error));
     }
   };

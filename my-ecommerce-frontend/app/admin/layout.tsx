@@ -15,7 +15,8 @@ import {
   X,
   Bell,
   Search,
-  MessageSquare
+  MessageSquare,
+  TriangleAlert
 } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
 
@@ -25,6 +26,7 @@ const sidebarLinks = [
   { name: 'Orders', href: '/admin/orders', icon: ShoppingCart },
   { name: 'Customers', href: '/admin/customers', icon: Users },
   { name: 'Messages', href: '/admin/messages', icon: MessageSquare },
+  { name: 'Errors', href: '/admin/errors', icon: TriangleAlert },
   { name: 'Settings', href: '/admin/settings', icon: Settings },
 ];
 
