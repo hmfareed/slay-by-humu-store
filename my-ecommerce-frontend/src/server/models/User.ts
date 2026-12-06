@@ -12,6 +12,9 @@ export interface IUser {
   // Set when an admin gives the account a temporary password; the customer is
   // sent to choose their own before using the site, and it clears when they do.
   mustChangePassword?: boolean;
+  // Sessions issued before this time are refused, so changing or resetting a
+  // password signs out every other device
+  passwordChangedAt?: Date;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -26,6 +29,7 @@ const userSchema = new Schema<IUser>(
     role: { type: String, enum: ['user', 'admin'], default: 'user' },
     isActive: { type: Boolean, default: true },
     mustChangePassword: { type: Boolean, default: false },
+    passwordChangedAt: { type: Date },
   },
   { timestamps: true },
 );
