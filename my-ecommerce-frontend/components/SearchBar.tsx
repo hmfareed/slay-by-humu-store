@@ -34,25 +34,35 @@ export default function SearchBar({ onSearch, className, autoFocus }: SearchBarP
   }, []);
 
   useEffect(() => {
+    // Cancelled when the text changes, so a slow reply for earlier text
+    // can't replace the results for what is typed now.
+    const controller = new AbortController();
+
     const fetchResults = async () => {
       if (!query.trim()) {
         setResults([]);
         setIsOpen(false);
+        setLoading(false);
         return;
       }
 
       setLoading(true);
       setIsOpen(true);
       try {
-        const res = await fetch(`${API_URL}/products?search=${encodeURIComponent(query)}&limit=5`);
+        // Suggestions follow product names; "View all results" also searches descriptions.
+        const res = await fetch(
+          `${API_URL}/products?search=${encodeURIComponent(query.trim())}&searchIn=name&limit=5`,
+          { signal: controller.signal },
+        );
         if (res.ok) {
           const data = await res.json();
           setResults(data);
         }
       } catch (error) {
+        if (controller.signal.aborted) return;
         console.error('Search error:', error);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
 
@@ -60,7 +70,10 @@ export default function SearchBar({ onSearch, className, autoFocus }: SearchBarP
       fetchResults();
     }, 300);
 
-    return () => clearTimeout(debounce);
+    return () => {
+      clearTimeout(debounce);
+      controller.abort();
+    };
   }, [query]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
