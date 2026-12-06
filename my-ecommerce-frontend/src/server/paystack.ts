@@ -11,10 +11,13 @@ export const getPaystackSecret = () => (process.env.PAYSTACK_SECRET_KEY || '').t
 export const PAYSTACK_RATE = 0.0195;
 
 // Paystack needs an email for every transaction, but customers may check out
-// with only a phone number. Those payments use a unique address on a store
-// subdomain that receives no mail, so no one else gets the receipt.
+// with only a phone number. Those payments use a unique address on the store's
+// own Vercel domain: only this project can use it, and it has no mail server,
+// so the receipt is never delivered to anyone. (The address must never be on a
+// domain the store doesn't own, or whoever owns it would get the receipts.)
+export const PLACEHOLDER_EMAIL_DOMAIN = 'slaybyhumu.vercel.app';
 export const placeholderPayerEmail = (orderRef: string) =>
-  `${orderRef.toLowerCase().replace(/[^a-z0-9-]/g, '') || 'order'}@guest.slaybyhumu.com`;
+  `${orderRef.toLowerCase().replace(/[^a-z0-9-]/g, '') || 'order'}@${PLACEHOLDER_EMAIL_DOMAIN}`;
 
 export class PaystackError extends Error {
   data: unknown;

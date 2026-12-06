@@ -160,7 +160,7 @@ describe('checkout details', () => {
     });
     expect(pay.status).toBe(200);
     const sent = JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body));
-    expect(sent.email).toBe(`${placed.data.order.orderNumber.toLowerCase()}@guest.slaybyhumu.com`);
+    expect(sent.email).toBe(`${placed.data.order.orderNumber.toLowerCase()}@slaybyhumu.vercel.app`);
     expect(sent.metadata.customerName).toBe('Kofi');
 
     const lookup = (contact: string) =>
