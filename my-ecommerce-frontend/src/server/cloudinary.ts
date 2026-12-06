@@ -28,3 +28,40 @@ export async function uploadImages(files: File[], options: UploadApiOptions = {}
   for (const file of files) urls.push(await uploadImage(file, options));
   return urls;
 }
+
+// The public ID Cloudinary needs to delete an image, from one of this
+// account's delivery URLs, e.g.
+// https://res.cloudinary.com/<cloud>/image/upload/v1700000000/reviews/abc.jpg -> "reviews/abc".
+// Returns null for anything else (other hosts, other Cloudinary accounts), so
+// only our own uploads are ever deleted. Stored URLs are always plain upload
+// URLs; anything unexpected just isn't found by Cloudinary.
+export function publicIdFromUrl(url: unknown, cloudName = process.env.CLOUDINARY_CLOUD_NAME): string | null {
+  if (typeof url !== 'string' || !url) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.hostname !== 'res.cloudinary.com') return null;
+  const match = parsed.pathname.match(/^\/([^/]+)\/image\/upload\/(?:v\d+\/)?(.+)\.[a-z0-9]+$/i);
+  if (!match) return null;
+  const [, cloud, publicId] = match;
+  if (cloudName && cloud !== cloudName) return null;
+  return decodeURIComponent(publicId);
+}
+
+// Deletes our own uploaded images by URL. Never throws: a photo that can't be
+// deleted must not stop the rest of an account deletion. Returns how many
+// Cloudinary reported deleted.
+export async function deleteImages(urls: unknown[]): Promise<number> {
+  const ids = [...new Set(urls.map((url) => publicIdFromUrl(url)).filter((id): id is string => !!id))];
+  if (ids.length === 0) return 0;
+  try {
+    const result = await getCloudinary().api.delete_resources(ids);
+    return Object.values(result.deleted ?? {}).filter((status) => status === 'deleted').length;
+  } catch (error) {
+    console.error(`Could not delete ${ids.length} image(s) from Cloudinary:`, error);
+    return 0;
+  }
+}

@@ -2,6 +2,7 @@ import { handler, json, fail } from '@/src/server/http';
 import { requireAdmin } from '@/src/server/auth';
 import { Address, Order, User } from '@/src/server/models';
 import { isRevenueOrder } from '@/src/server/revenue';
+import { deleteAccount } from '@/src/server/accountDeletion';
 
 // GET /api/users/:id — one user with order history & addresses (admin)
 export const GET = handler<{ id: string }>(async (req, { id }) => {
@@ -28,7 +29,8 @@ export const GET = handler<{ id: string }>(async (req, { id }) => {
   });
 });
 
-// DELETE /api/users/:id — delete a customer account (admin)
+// DELETE /api/users/:id — delete a customer account and the personal details
+// linked to it; orders are kept (admin)
 export const DELETE = handler<{ id: string }>(async (req, { id }) => {
   const admin = await requireAdmin(req);
 
@@ -38,6 +40,6 @@ export const DELETE = handler<{ id: string }>(async (req, { id }) => {
   if (user._id.toString() === admin.id) return fail(400, 'You cannot delete your own account');
   if (user.role === 'admin') return fail(400, 'Cannot delete another admin account');
 
-  await User.findByIdAndDelete(id);
+  await deleteAccount(id);
   return json({ message: 'User deleted successfully' });
 });

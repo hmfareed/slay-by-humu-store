@@ -1,20 +1,12 @@
-import type { Types } from 'mongoose';
 import { handler, json, fail, readForm, isObjectId } from '@/src/server/http';
 import { requireUser } from '@/src/server/auth';
 import { uploadImages } from '@/src/server/cloudinary';
 import { Product, Review } from '@/src/server/models';
+import { refreshProductRating } from '@/src/server/reviews';
 
 const MAX_COMMENT_LENGTH = 2000;
 
 type Params = { productId: string };
-
-// Recalculate a product's review count and average from its reviews
-const refreshProductRating = async (productId: string | Types.ObjectId) => {
-  const reviews = await Review.find({ product: productId }).select('rating');
-  const numReviews = reviews.length;
-  const averageRating = numReviews ? reviews.reduce((acc, item) => acc + item.rating, 0) / numReviews : 0;
-  await Product.updateOne({ _id: productId }, { $set: { numReviews, averageRating } });
-};
 
 // GET /api/reviews/:productId — reviews for a product
 export const GET = handler<Params>(async (_req, { productId }) => {
