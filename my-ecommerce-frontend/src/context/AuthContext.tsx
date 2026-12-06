@@ -7,6 +7,7 @@ import { useWishlistStore, type WishlistProduct } from '@/src/store/wishlistStor
 import { useNotificationStore } from '@/src/store/notificationStore';
 import { useNotification } from '@/src/context/NotificationContext';
 import { API_URL } from '@/src/lib/api';
+import { readGuestCart, takeGuestCart } from '@/src/lib/guestCart';
 import {
   getCachedUser,
   hasLegacyToken,
@@ -120,6 +121,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
 
+    // A guest gets back the cart they left (restored after the first render so
+    // the server-rendered page and the browser agree)
+    if (!getCachedUser() && !hasLegacyToken()) {
+      const saved = readGuestCart();
+      if (saved.length > 0) useCartStore.getState().setItems(saved);
+    }
+
     (async () => {
       const legacyToken = takeLegacyToken();
       if (legacyToken) {
@@ -209,7 +217,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     (userInfo: UserInfo) => {
       saveUser(toSessionUser(userInfo));
-      fetchUserData();
+      // Add what they picked as a guest to the account's cart, then load the
+      // combined cart (it replaces the one on screen)
+      const guestItems = takeGuestCart();
+      (async () => {
+        for (const item of guestItems) {
+          try {
+            await fetch(`${API}/cart`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ productId: item.product._id, quantity: item.quantity }),
+            });
+          } catch {
+            // e.g. offline: the item stays in the list on screen until the cart reloads
+          }
+        }
+        fetchUserData();
+      })();
     },
     [saveUser, fetchUserData],
   );

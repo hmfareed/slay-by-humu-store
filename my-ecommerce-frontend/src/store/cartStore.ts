@@ -4,6 +4,7 @@ import axios from 'axios';
 import { API_URL } from '@/src/lib/api';
 import { hasSession } from '@/src/lib/session';
 import { getEffectivePrice } from '@/src/lib/pricing';
+import { saveGuestCart } from '@/src/lib/guestCart';
 
 const API_BAR_URL = API_URL;
 
@@ -129,3 +130,12 @@ export const useCartStore = create<CartStore>((set, get) => ({
     return get().items.reduce((total, item) => total + getEffectivePrice(item.product) * item.quantity, 0);
   }
 }));
+
+// Keep a guest's cart in the browser whenever it changes. Signed-in carts are
+// saved on the server, so they're never written here. (Signing out clears the
+// cart while signed out, which empties the saved copy too.)
+if (typeof window !== 'undefined') {
+  useCartStore.subscribe((state, previous) => {
+    if (state.items !== previous.items && !hasSession()) saveGuestCart(state.items);
+  });
+}
