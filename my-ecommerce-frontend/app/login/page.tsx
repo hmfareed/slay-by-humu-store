@@ -253,6 +253,13 @@ export default function LoginPage() {
                 </span>
               ) : isLogin ? 'SIGN IN' : 'CREATE ACCOUNT'}
             </button>
+            {!isLogin && (
+              <p className="text-center text-xs text-brand-muted font-light -mt-4">
+                By creating an account you agree to our{' '}
+                <Link href="/terms" className="text-brand-accent hover:underline">Terms</Link> and{' '}
+                <Link href="/privacy" className="text-brand-accent hover:underline">Privacy Policy</Link>.
+              </p>
+            )}
           </form>
 
           <p className="text-center mt-10 text-brand-muted font-sans font-light text-sm">

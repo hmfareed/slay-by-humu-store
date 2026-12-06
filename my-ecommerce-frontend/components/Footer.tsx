@@ -77,6 +77,7 @@ export default function Footer() {
               <ul className="space-y-3 text-sm text-brand-text/80">
                 <li><Link href="/terms" className="hover:text-brand-accent transition-colors">Terms of Service</Link></li>
                 <li><Link href="/refund-policy" className="hover:text-brand-accent transition-colors">Refund Policy</Link></li>
+                <li><Link href="/privacy" className="hover:text-brand-accent transition-colors">Privacy Policy</Link></li>
               </ul>
             </div>
           </div>
