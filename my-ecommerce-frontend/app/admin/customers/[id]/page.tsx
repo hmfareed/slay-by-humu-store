@@ -426,6 +426,9 @@ export default function CustomerProfilePage() {
                 <p className="text-zinc-500 dark:text-zinc-400 text-xs leading-relaxed">
                   Are you sure you want to permanently erase the client account for <span className="font-semibold text-zinc-900 dark:text-white">"{user.name}"</span>?
                 </p>
+                <p className="text-zinc-500 dark:text-zinc-400 text-xs leading-relaxed mt-2">
+                  Their saved addresses, cart, wishlist, notifications, reviews and photos are deleted too. Their orders are kept for your records.
+                </p>
                 <p className="text-rose-600 dark:text-rose-400 text-[11px] font-semibold mt-2.5">
                   ⚠️ This action cannot be reversed.
                 </p>
