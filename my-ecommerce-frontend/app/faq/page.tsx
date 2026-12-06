@@ -1,3 +1,6 @@
+import Link from 'next/link';
+import { whatsappLink } from '@/src/lib/contact';
+
 export default function FAQPage() {
   return (
     <div className="bg-brand-bg min-h-screen text-brand-text pt-32 pb-24 font-sans">
@@ -8,7 +11,7 @@ export default function FAQPage() {
           <section>
             <h2 className="text-xl font-bold text-brand-accent mb-4">1. How long does shipping take?</h2>
             <p className="text-brand-text/80 leading-relaxed">
-              Standard orders are typically processed within 2-3 business days. Delivery times vary depending on your location, but generally, local deliveries take 1-3 business days, while international shipping can take 5-10 business days. Once your order ships, you will receive a tracking number via email.
+              Standard orders are typically processed within 2-3 business days. Delivery times vary depending on your location, but generally, local deliveries take 1-3 business days, while international shipping can take 5-10 business days. You can follow your order at any time on our <Link href="/track-order" className="text-brand-accent hover:underline">Track Order</Link> page using your order number. If you have an account, you&apos;ll also see updates there whenever your order&apos;s status changes.
             </p>
           </section>
 
@@ -43,7 +46,7 @@ export default function FAQPage() {
           <section>
             <h2 className="text-xl font-bold text-brand-accent mb-4">6. How can I contact customer support?</h2>
             <p className="text-brand-text/80 leading-relaxed">
-              You can reach us through our Contact page, or by emailing us directly. Our customer support team is available Monday through Friday and typically responds within 24-48 hours.
+              The quickest way is <a href={whatsappLink()} target="_blank" rel="noopener noreferrer" className="text-brand-accent hover:underline">WhatsApp (+233 54 488 6256)</a>, or send us a message from our <Link href="/contact" className="text-brand-accent hover:underline">Contact</Link> page. Our customer support team is available Monday through Friday and typically responds within 24-48 hours.
             </p>
           </section>
         </div>
