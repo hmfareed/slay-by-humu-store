@@ -8,6 +8,7 @@ import SlideOutNav from "@/components/SlideOutNav";
 import BottomNav from "@/components/BottomNav";
 import { NotificationProvider } from "@/src/context/NotificationContext";
 import { AuthProvider } from "@/src/context/AuthContext";
+import { PasswordChangeGuard } from "@/components/PasswordChangeGuard";
 import { LanguageProvider } from "@/src/context/LanguageContext";
 import Toaster from "@/components/Toaster";
 import CartFlyAnimation from "@/components/CartFlyAnimation";
@@ -61,7 +62,7 @@ export default function RootLayout({
             <AuthProvider>
               <LanguageProvider>
                 <SmoothScroll>
-                  {children}
+                  <PasswordChangeGuard>{children}</PasswordChangeGuard>
                   <SlideOutCart />
                   <SlideOutNav />
                   <BottomNav />

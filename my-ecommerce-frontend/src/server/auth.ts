@@ -26,17 +26,18 @@ export const generateToken = (user: Pick<IUser, '_id'>) =>
   jwt.sign({ id: String(user._id) }, jwtSecret(), { expiresIn: `${SESSION_DAYS}d` });
 
 // The account fields the frontend shows; never the password or the token.
-export const publicUser = (user: Pick<IUser, '_id' | 'name' | 'email' | 'role' | 'avatar'>) => ({
+export const publicUser = (user: Pick<IUser, '_id' | 'name' | 'email' | 'role' | 'avatar' | 'mustChangePassword'>) => ({
   _id: user._id,
   name: user.name,
   email: user.email,
   role: user.role,
   avatar: user.avatar,
+  mustChangePassword: !!user.mustChangePassword,
 });
 
 // A JSON response that also starts (or renews) the user's login session.
 export function sessionResponse(
-  user: Pick<IUser, '_id' | 'name' | 'email' | 'role' | 'avatar'>,
+  user: Pick<IUser, '_id' | 'name' | 'email' | 'role' | 'avatar' | 'mustChangePassword'>,
   status = 200,
 ) {
   const res = NextResponse.json(publicUser(user), { status });

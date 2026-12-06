@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { handler, json, fail, readJson } from '@/src/server/http';
 import { rateLimit } from '@/src/server/rateLimit';
-import { requireUser } from '@/src/server/auth';
+import { publicUser, requireUser } from '@/src/server/auth';
 import { User } from '@/src/server/models';
 import { passwordError } from '@/src/server/users';
 
@@ -20,6 +20,7 @@ export const PUT = handler(async (req) => {
   }
   const pwError = passwordError(newPassword);
   if (pwError) return fail(400, pwError);
+  if (newPassword === currentPassword) return fail(400, 'Choose a password different from your current one');
 
   const user = await User.findById(authUser.id);
   if (!user) return fail(404, 'User not found');
@@ -29,7 +30,9 @@ export const PUT = handler(async (req) => {
 
   const salt = await bcrypt.genSalt(10);
   user.password = await bcrypt.hash(newPassword, salt);
+  // A temporary password from the store has now been replaced
+  user.mustChangePassword = false;
   await user.save();
 
-  return json({ message: 'Password changed successfully' });
+  return json({ message: 'Password changed successfully', user: publicUser(user) });
 });
