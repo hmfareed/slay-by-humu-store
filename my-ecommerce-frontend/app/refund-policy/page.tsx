@@ -1,3 +1,6 @@
+import Link from 'next/link';
+import { whatsappLink } from '@/src/lib/contact';
+
 export default function RefundPolicyPage() {
   return (
     <div className="bg-brand-bg min-h-screen text-brand-text pt-32 pb-24 font-sans">
@@ -35,14 +38,14 @@ export default function RefundPolicyPage() {
           <section>
             <h2 className="text-2xl font-serif mb-4 text-brand-text">3. How to Request a Return</h2>
             <p>
-              To initiate a return or exchange, please contact us via our Contact Page or email our support team with your order number and a brief description of the reason for the return. We may require photos to verify the condition of the product before approving a return authorization.
+              To start a return or exchange, message us on <a href={whatsappLink()} target="_blank" rel="noopener noreferrer" className="text-brand-accent hover:underline">WhatsApp (+233 54 488 6256)</a> or through our <Link href="/contact" className="text-brand-accent hover:underline">Contact</Link> page with your order number and a short description of the reason for the return. We may require photos to verify the condition of the product before approving a return authorization.
             </p>
           </section>
 
           <section>
             <h2 className="text-2xl font-serif mb-4 text-brand-text">4. Refunds and Processing</h2>
             <p>
-              Once your return is received and inspected, we will send you an email to notify you that we have received your returned item. We will also notify you of the approval or rejection of your refund.
+              Once your return is received and inspected, we will let you know on WhatsApp or by phone that it has arrived, and whether your refund has been approved. If you have an account, you will also get a notification there when the refund is processed.
             </p>
             <p className="mt-4">
               If approved, your refund will be processed, and a credit will automatically be applied to your original method of payment (via Paystack) within a certain amount of days. Please note that original shipping costs are non-refundable, and you are responsible for the return shipping costs.
