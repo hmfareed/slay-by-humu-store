@@ -3,6 +3,7 @@ import { rateLimit } from '@/src/server/rateLimit';
 import { optionalUser } from '@/src/server/auth';
 import { Order, User } from '@/src/server/models';
 import { tokenMatches } from '@/src/server/orderAccess';
+import { recordError } from '@/src/server/errorLog';
 import { PAYSTACK_RATE, PaystackError, paystackRequest, placeholderPayerEmail } from '@/src/server/paystack';
 
 const paymentLimiter = rateLimit({ name: 'payment', windowMs: 15 * 60 * 1000, max: 30, message: 'Too many payment attempts. Please try again later.' });
@@ -101,6 +102,7 @@ export const POST = handler(async (req) => {
     return json({ authorization_url, access_code, reference, orderId, processingFee, chargedAmount });
   } catch (error) {
     console.error('Paystack initialize error:', error instanceof PaystackError ? error.data : errorMessage(error));
+    await recordError({ source: 'api', error, path: req.nextUrl.pathname, method: 'POST' });
     return json({ message: 'Failed to initialize payment', error: errorMessage(error) }, 500);
   }
 });

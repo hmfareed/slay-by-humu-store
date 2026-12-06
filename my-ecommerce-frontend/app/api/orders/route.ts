@@ -6,6 +6,7 @@ import { buildOrderItems } from '@/src/server/orders';
 import { generateAccessToken, generateOrderNumber, hashToken } from '@/src/server/orderAccess';
 import { orderSnapshot, resolveCheckout, saveCheckoutToProfile, type ProfileSaveResult } from '@/src/server/checkout';
 import { firstError } from '@/src/lib/checkout';
+import { recordError } from '@/src/server/errorLog';
 
 const createOrderLimiter = rateLimit({ name: 'order-create', windowMs: 15 * 60 * 1000, max: 20, message: 'Too many orders from this device. Please try again later.' });
 
@@ -76,6 +77,7 @@ export const POST = handler(async (req) => {
         profile = await saveCheckoutToProfile(userId, details, body.addressId);
       } catch (error) {
         console.error('Checkout profile save failed:', error);
+        await recordError({ source: 'api', error, path: '/api/orders (save to profile)', method: 'POST' });
         profile = { saved: false, message: 'Your order was placed, but your profile could not be updated' };
       }
     }
@@ -98,6 +100,7 @@ export const POST = handler(async (req) => {
     if (error instanceof HttpError) throw error; // keeps its status and message
     if (error instanceof Error && error.name === 'ValidationError') return fail(400, error.message);
     console.error('Order Error:', error);
+    await recordError({ source: 'api', error, path: req.nextUrl.pathname, method: 'POST' });
     return fail(500, 'Failed to create order');
   }
 });

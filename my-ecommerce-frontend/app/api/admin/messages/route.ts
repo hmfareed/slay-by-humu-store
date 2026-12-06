@@ -1,5 +1,6 @@
 import { handler, json, fail, readJson } from '@/src/server/http';
 import { requireAdmin } from '@/src/server/auth';
+import { recordError } from '@/src/server/errorLog';
 import { Notification, User } from '@/src/server/models';
 import { createNotification } from '@/src/server/notifications';
 
@@ -21,6 +22,7 @@ export const POST = handler(async (req) => {
     return json({ message: `Message broadcasted to ${users.length} users successfully` });
   } catch (error) {
     console.error('Error sending message:', error);
+    await recordError({ source: 'api', error, path: '/api/admin/messages', method: 'POST' });
     return json({ message: 'Failed to send message' }, 500);
   }
 });

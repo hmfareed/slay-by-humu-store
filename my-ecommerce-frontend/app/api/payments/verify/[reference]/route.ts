@@ -2,6 +2,7 @@ import { handler, json, fail, errorMessage } from '@/src/server/http';
 import { rateLimit } from '@/src/server/rateLimit';
 import { Order } from '@/src/server/models';
 import { PaystackError, markOrderPaid, paystackRequest } from '@/src/server/paystack';
+import { recordError } from '@/src/server/errorLog';
 
 const paymentLimiter = rateLimit({ name: 'payment', windowMs: 15 * 60 * 1000, max: 30, message: 'Too many payment attempts. Please try again later.' });
 
@@ -42,6 +43,8 @@ export const GET = handler<{ reference: string }>(async (req, { reference }) => 
     });
   } catch (error) {
     console.error('Paystack verify error:', error instanceof PaystackError ? error.data : errorMessage(error));
+    // The reference is left out of the path: it identifies the payment
+    await recordError({ source: 'api', error, path: '/api/payments/verify/:reference', method: 'GET' });
     return json({ message: 'Payment verification failed', error: errorMessage(error) }, 500);
   }
 });

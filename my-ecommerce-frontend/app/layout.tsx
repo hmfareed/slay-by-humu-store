@@ -10,6 +10,7 @@ import BottomNav from "@/components/BottomNav";
 import { NotificationProvider } from "@/src/context/NotificationContext";
 import { AuthProvider } from "@/src/context/AuthContext";
 import { PasswordChangeGuard } from "@/components/PasswordChangeGuard";
+import { ErrorReporter } from "@/components/ErrorReporter";
 import { LanguageProvider } from "@/src/context/LanguageContext";
 import Toaster from "@/components/Toaster";
 import CartFlyAnimation from "@/components/CartFlyAnimation";
@@ -70,6 +71,7 @@ export default function RootLayout({
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <NotificationProvider>
             <PWARegistration />
+            <ErrorReporter />
             <AuthProvider>
               <LanguageProvider>
                 <SmoothScroll>

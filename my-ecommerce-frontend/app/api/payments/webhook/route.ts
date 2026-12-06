@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { connectDB } from '@/src/server/db';
 import { Order } from '@/src/server/models';
 import { getPaystackSecret, markOrderPaid, markOrderRefunded } from '@/src/server/paystack';
+import { recordError } from '@/src/server/errorLog';
 
 // Paystack signs the exact bytes it sends, so the signature is checked against
 // the raw body before it is parsed.
@@ -45,6 +46,7 @@ export async function POST(req: Request) {
   } catch (error) {
     // Still acknowledge, so Paystack doesn't retry an event we can't process
     console.error('Webhook processing error:', error);
+    await recordError({ source: 'api', error, path: '/api/payments/webhook', method: 'POST' });
   }
 
   // Always 200 to acknowledge receipt

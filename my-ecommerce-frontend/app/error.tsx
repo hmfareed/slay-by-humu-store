@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { StatusScreen } from '@/components/StatusScreen';
 import { whatsappLink } from '@/src/lib/contact';
+import { reportError } from '@/src/lib/reportError';
 
 // Shown in place of any page that crashes. The site's header, cart and menus
 // keep working around it.
@@ -19,6 +20,8 @@ export default function Error({
 
   useEffect(() => {
     console.error(error);
+    // Server errors are already recorded on the server; this sends browser ones
+    reportError(error);
   }, [error]);
 
   // Server errors carry a digest that matches the entry in Vercel's logs, so
