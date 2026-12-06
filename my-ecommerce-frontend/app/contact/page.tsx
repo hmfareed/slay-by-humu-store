@@ -25,8 +25,16 @@ export default function ContactPage() {
           {/* Contact Info */}
           <div className="space-y-8">
             <div>
-              <h3 className="text-sm tracking-[0.2em] font-bold text-brand-accent uppercase mb-2">Email</h3>
-              <p className="text-brand-text/80">support@slaybyhumu.com</p>
+              <h3 className="text-sm tracking-[0.2em] font-bold text-brand-accent uppercase mb-2">WhatsApp</h3>
+              <a
+                href="https://wa.me/233544886256"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-brand-text/80 hover:text-brand-accent transition-colors"
+              >
+                +233 54 488 6256
+              </a>
+              <p className="text-brand-text/60 text-sm mt-1">The fastest way to reach us about an order.</p>
             </div>
             <div>
               <h3 className="text-sm tracking-[0.2em] font-bold text-brand-accent uppercase mb-2">Business Hours</h3>
