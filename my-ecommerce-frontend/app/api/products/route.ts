@@ -20,14 +20,17 @@ export const GET = handler(async (req) => {
   const sort = params.get('sort');
   const limit = params.get('limit');
 
+  // searchIn=name limits the search to product names (the search box's quick
+  // suggestions); otherwise descriptions are searched too.
+  const nameOnly = params.get('searchIn') === 'name';
+
   const query: Record<string, unknown> = {};
   if (category) query.category = category;
+  // Search text must start a word: "sh" finds "Short" but not "fresh".
+  const wordStart = search ? `(?:^|[^a-z0-9])${escapeRegex(search)}` : '';
   if (search) {
-    const pattern = escapeRegex(search);
-    query.$or = [
-      { name: { $regex: pattern, $options: 'i' } },
-      { description: { $regex: pattern, $options: 'i' } },
-    ];
+    const name = { name: { $regex: wordStart, $options: 'i' } };
+    query.$or = nameOnly ? [name] : [name, { description: { $regex: wordStart, $options: 'i' } }];
   }
 
   // Price filters and sorting use the price customers actually pay
@@ -41,10 +44,28 @@ export const GET = handler(async (req) => {
   let sortOptions: Record<string, 1 | -1> = { createdAt: -1 };
   if (sort === 'price_asc') sortOptions = { effectivePrice: 1, createdAt: -1 };
   if (sort === 'price_desc') sortOptions = { effectivePrice: -1, createdAt: -1 };
+  // With search text and no chosen sort, the best matches come first: names
+  // that start with it, then names with a word that starts with it, then
+  // products that match only in their description.
+  const rankBySearch = Boolean(search) && sort !== 'price_asc' && sort !== 'price_desc';
+  if (rankBySearch) sortOptions = { searchRank: -1, createdAt: -1 };
+
+  const addedFields: Record<string, unknown> = { effectivePrice: EFFECTIVE_PRICE_EXPR };
+  if (rankBySearch) {
+    addedFields.searchRank = {
+      $switch: {
+        branches: [
+          { case: { $regexMatch: { input: '$name', regex: `^${escapeRegex(search)}`, options: 'i' } }, then: 2 },
+          { case: { $regexMatch: { input: '$name', regex: wordStart, options: 'i' } }, then: 1 },
+        ],
+        default: 0,
+      },
+    };
+  }
 
   const pipeline: PipelineStage[] = [
     { $match: query },
-    { $addFields: { effectivePrice: EFFECTIVE_PRICE_EXPR } },
+    { $addFields: addedFields },
   ];
   if (Object.keys(effectivePriceRange).length > 0) {
     pipeline.push({ $match: { effectivePrice: effectivePriceRange } });
@@ -54,7 +75,7 @@ export const GET = handler(async (req) => {
   if (Number.isInteger(parsedLimit) && parsedLimit > 0) {
     pipeline.push({ $limit: parsedLimit });
   }
-  pipeline.push({ $project: { effectivePrice: 0 } });
+  pipeline.push({ $project: rankBySearch ? { effectivePrice: 0, searchRank: 0 } : { effectivePrice: 0 } });
 
   return json(await Product.aggregate(pipeline));
 });

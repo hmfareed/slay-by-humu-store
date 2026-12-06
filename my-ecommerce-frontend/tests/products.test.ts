@@ -72,6 +72,27 @@ describe('products', () => {
     expect(limited.data).toHaveLength(1);
   });
 
+  it('ranks search results by how well the name matches', async () => {
+    // Created best match first, so newest-first order would be the reverse
+    const startsWith = await createProduct({ name: 'Short zq wine bounce', price: '640' });
+    const midWord = await createProduct({ name: 'Zq Luxury short bounce', price: '670' });
+    const descOnly = await createProduct({ name: 'Zq Mannequin', description: 'Full shoulder mannequin', price: '250' });
+    await createProduct({ name: 'Zq Fresh curls', description: 'Washed and brushed', price: '500' });
+    const ids = (res: { data: { _id: string }[] }) => res.data.map((p) => p._id);
+
+    // "sh" must start a word, so "Fresh", "Washed" and "brushed" don't match
+    const found = await call(products.GET, 'GET', '/api/products?search=sh');
+    expect(ids(found).filter((id) => [descOnly, midWord, startsWith].some((p) => p.data._id === id)))
+      .toEqual([startsWith.data._id, midWord.data._id, descOnly.data._id]);
+    expect(found.data.some((p: { name: string }) => p.name === 'Zq Fresh curls')).toBe(false);
+    expect(found.data[0]).not.toHaveProperty('searchRank');
+
+    // The search box's suggestions match names only
+    const names = await call(products.GET, 'GET', '/api/products?search=sh&searchIn=name');
+    expect(ids(names)).toContain(startsWith.data._id);
+    expect(ids(names)).not.toContain(descOnly.data._id);
+  });
+
   it('updates prices consistently with the sale price', async () => {
     const created = await createProduct({ name: 'Edit Me', price: '500', salePrice: '400' });
     const id = created.data._id;
