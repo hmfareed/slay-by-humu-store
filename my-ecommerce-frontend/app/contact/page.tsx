@@ -2,15 +2,31 @@
 
 import { useState } from 'react';
 import MagneticButton from '@/components/MagneticButton';
+import { contactMessage, whatsappLink } from '@/src/lib/contact';
+
+const inputClass =
+  'w-full bg-transparent border border-brand-text/20 text-brand-text px-4 py-3 focus:outline-none focus:border-brand-accent transition-colors';
 
 export default function ContactPage() {
-  const [status, setStatus] = useState('');
+  const [form, setForm] = useState({ name: '', orderNumber: '', message: '' });
+  const [opened, setOpened] = useState(false);
 
+  const update = (field: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    setForm({ ...form, [field]: e.target.value });
+
+  // The store has no email inbox yet, so the form drafts the message in
+  // WhatsApp (the app on phones, WhatsApp Web on computers) for the customer
+  // to send. Nothing is sent from here.
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    // Placeholder for actual form submission
-    setStatus('Message sent successfully! We will get back to you soon.');
-    setTimeout(() => setStatus(''), 5000);
+    const url = whatsappLink(contactMessage(form));
+    // Not 'noopener' in the features: with it, window.open always returns null
+    // and the fallback below would fire every time
+    const tab = window.open(url, '_blank');
+    if (tab) tab.opener = null;
+    // The new tab was blocked; open WhatsApp here instead
+    else window.location.href = url;
+    setOpened(true);
   };
 
   return (
@@ -52,39 +68,56 @@ export default function ContactPage() {
             <form onSubmit={handleSubmit} className="space-y-6">
               <div>
                 <label htmlFor="name" className="block text-sm font-bold text-brand-text/80 mb-2">Name</label>
-                <input 
-                  type="text" 
-                  id="name" 
+                <input
+                  type="text"
+                  id="name"
                   required
-                  className="w-full bg-transparent border border-brand-text/20 text-brand-text px-4 py-3 focus:outline-none focus:border-brand-accent transition-colors"
+                  autoComplete="name"
+                  value={form.name}
+                  onChange={update('name')}
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label htmlFor="email" className="block text-sm font-bold text-brand-text/80 mb-2">Email</label>
-                <input 
-                  type="email" 
-                  id="email" 
-                  required
-                  className="w-full bg-transparent border border-brand-text/20 text-brand-text px-4 py-3 focus:outline-none focus:border-brand-accent transition-colors"
+                <label htmlFor="orderNumber" className="block text-sm font-bold text-brand-text/80 mb-2">
+                  Order number <span className="font-normal text-brand-text/50">(optional)</span>
+                </label>
+                <input
+                  type="text"
+                  id="orderNumber"
+                  placeholder="SBH-XXXXXXXX"
+                  value={form.orderNumber}
+                  onChange={update('orderNumber')}
+                  className={`${inputClass} uppercase placeholder:normal-case`}
                 />
               </div>
               <div>
                 <label htmlFor="message" className="block text-sm font-bold text-brand-text/80 mb-2">Message</label>
-                <textarea 
-                  id="message" 
+                <textarea
+                  id="message"
                   rows={5}
                   required
-                  className="w-full bg-transparent border border-brand-text/20 text-brand-text px-4 py-3 focus:outline-none focus:border-brand-accent transition-colors resize-none"
+                  value={form.message}
+                  onChange={update('message')}
+                  className={`${inputClass} resize-none`}
                 ></textarea>
               </div>
-              {status && (
-                <p className="text-green-500 text-sm">{status}</p>
+              {opened && (
+                <p className="text-sm text-brand-text/80" role="status">
+                  WhatsApp should now be open with your message. Tap <strong>Send</strong> there to reach us.{' '}
+                  <a href={whatsappLink(contactMessage(form))} target="_blank" rel="noopener noreferrer" className="text-brand-accent underline">
+                    Open it again
+                  </a>
+                </p>
               )}
               <MagneticButton>
                 <button type="submit" className="bg-brand-accent hover:bg-[var(--color-brand-accent-hover)] text-white text-xs font-bold tracking-widest uppercase px-8 py-4 transition-colors w-full">
-                  Send Message
+                  Send on WhatsApp
                 </button>
               </MagneticButton>
+              <p className="text-xs text-brand-text/50 text-center">
+                Opens WhatsApp with your message ready to send. We reply there, usually within business hours.
+              </p>
             </form>
           </div>
         </div>
