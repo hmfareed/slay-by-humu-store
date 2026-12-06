@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Playfair_Display } from "next/font/google";
 import "./globals.css";
+import { SITE_URL } from "@/src/lib/site";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import SmoothScroll from "@/components/SmoothScroll";
 import SlideOutCart from "@/components/SlideOutCart";
@@ -34,8 +35,18 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  // Lets pages use relative URLs in link previews and canonical links
+  metadataBase: new URL(SITE_URL),
   title: "Slay by Humu - Luxury Storefront",
   description: "Curated excellence crafted for those who demand the finest.",
+  // The link preview for pages that don't set their own
+  openGraph: {
+    type: "website",
+    siteName: "Slay by Humu",
+    locale: "en_GH",
+    title: "Slay by Humu - Luxury Storefront",
+    description: "Luxury raw and virgin hair, wigs and bundles, delivered across Ghana.",
+  },
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
