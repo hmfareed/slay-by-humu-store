@@ -134,7 +134,7 @@ export default function CustomerProfilePage() {
   const resetMessage = (password: string) =>
     `Hi ${user?.name.split(' ')[0] || 'there'}, we've reset your Slay by Humu password.\n\n` +
     `Sign in with your email (${user?.email}) and this temporary password: ${password}\n\n` +
-    `Then please choose a new password in Account → Settings.`;
+    `You'll be asked to choose your own password straight after signing in.`;
 
   const copy = async (what: 'password' | 'message') => {
     if (!tempPassword) return;

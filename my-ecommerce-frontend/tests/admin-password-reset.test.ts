@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { call, createUser } from './helpers';
+import { call, createUser, sessionCookie } from './helpers';
 import { Notification } from '@/src/server/models';
 import * as register from '@/app/api/users/register/route';
 import * as login from '@/app/api/users/login/route';
+import * as me from '@/app/api/users/me/route';
+import * as changePassword from '@/app/api/users/me/password/route';
 import * as passwordReset from '@/app/api/users/[id]/password-reset/route';
 import { generateTemporaryPassword } from '@/src/server/users';
 
@@ -43,7 +45,7 @@ describe('admin password reset', () => {
 
     const notices = await Notification.find({ user: customer.id, type: 'account' });
     expect(notices).toHaveLength(1);
-    expect(notices[0].message).toContain('Settings');
+    expect(notices[0].message).toContain('choose a new one when you next sign in');
   });
 
   it('replaces the previous temporary password', async () => {
@@ -74,5 +76,41 @@ describe('admin password reset', () => {
     expect((await reset(admin.token, otherAdmin.id)).status).toBe(400);
     expect((await reset(admin.token, '64b000000000000000000099')).status).toBe(404);
     expect((await reset(admin.token, 'not-an-id')).status).toBe(400);
+  });
+});
+
+describe('forced password change after a reset', () => {
+  it('flags the account until the customer chooses their own password', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const customer = await signUp();
+    expect((await loginWith(customer.email, 'forgotten123')).data.mustChangePassword).toBe(false);
+
+    const temporary = (await reset(admin.token, customer.id)).data.temporaryPassword;
+
+    const signedIn = await loginWith(customer.email, temporary);
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.data.mustChangePassword).toBe(true);
+    const token = sessionCookie(signedIn)!.value;
+    expect((await call(me.GET, 'GET', '/api/users/me', { token })).data.mustChangePassword).toBe(true);
+
+    // Keeping the temporary password isn't allowed
+    const same = await call(changePassword.PUT, 'PUT', '/api/users/me/password', {
+      token,
+      body: { currentPassword: temporary, newPassword: temporary },
+    });
+    expect(same.status).toBe(400);
+    expect(same.data.message).toContain('different');
+
+    const changed = await call(changePassword.PUT, 'PUT', '/api/users/me/password', {
+      token,
+      body: { currentPassword: temporary, newPassword: 'mynewpassword1' },
+    });
+    expect(changed.status).toBe(200);
+    expect(changed.data.user).toMatchObject({ email: customer.email, mustChangePassword: false });
+    expect(changed.data.user.password).toBeUndefined();
+
+    expect((await call(me.GET, 'GET', '/api/users/me', { token })).data.mustChangePassword).toBe(false);
+    const again = await loginWith(customer.email, 'mynewpassword1');
+    expect(again.data.mustChangePassword).toBe(false);
   });
 });

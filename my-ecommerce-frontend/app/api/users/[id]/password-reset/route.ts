@@ -21,13 +21,15 @@ export const POST = handler<{ id: string }>(async (req, { id }) => {
 
   const temporaryPassword = generateTemporaryPassword();
   user.password = await bcrypt.hash(temporaryPassword, await bcrypt.genSalt(10));
+  // The customer must replace it with their own the next time they sign in
+  user.mustChangePassword = true;
   await user.save();
   console.log(`Admin ${admin.id} reset the password for user ${user._id}`);
 
   await createNotification(
     user._id,
     'Your password was reset 🔑',
-    'The store set a temporary password for your account. Please choose a new one in Account → Settings.',
+    'The store set a temporary password for your account. You will be asked to choose a new one when you next sign in.',
     'account',
   );
 

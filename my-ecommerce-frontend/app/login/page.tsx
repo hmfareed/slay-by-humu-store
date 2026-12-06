@@ -96,7 +96,7 @@ export default function LoginPage() {
         }
 
         // The server has set the session cookie; keep the account's profile for the UI
-        login({ _id: data._id, name: data.name, email: data.email, role: data.role || 'user', avatar: data.avatar });
+        login({ _id: data._id, name: data.name, email: data.email, role: data.role || 'user', avatar: data.avatar, mustChangePassword: data.mustChangePassword === true });
 
         // Link the guest order the customer explicitly chose to save
         if (claimOrderId) {
@@ -110,7 +110,10 @@ export default function LoginPage() {
         }
         
         setTimeout(() => {
-          if (data.role === 'admin') {
+          if (data.mustChangePassword) {
+            // Signed in with a temporary password from the store
+            router.push('/account/change-password');
+          } else if (data.role === 'admin') {
             router.push('/admin');
           } else {
             router.push(redirectTo || '/');

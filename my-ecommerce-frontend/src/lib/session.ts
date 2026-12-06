@@ -10,6 +10,8 @@ export type SessionUser = {
   email: string;
   role: string;
   avatar?: string;
+  // Signed in with a temporary password from the store; must choose a new one
+  mustChangePassword?: boolean;
 };
 
 const USER_KEY = 'sbh_user';
@@ -25,6 +27,7 @@ export function toSessionUser(data: Partial<SessionUser> & { _id?: unknown }): S
     email: data.email ?? '',
     role: data.role || 'user',
     avatar: data.avatar,
+    mustChangePassword: data.mustChangePassword === true,
   };
 }
 
