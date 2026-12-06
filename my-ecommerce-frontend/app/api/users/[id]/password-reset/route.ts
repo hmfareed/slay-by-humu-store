@@ -23,6 +23,8 @@ export const POST = handler<{ id: string }>(async (req, { id }) => {
   user.password = await bcrypt.hash(temporaryPassword, await bcrypt.genSalt(10));
   // The customer must replace it with their own the next time they sign in
   user.mustChangePassword = true;
+  // Signs the customer out everywhere, in case someone else had their account
+  user.passwordChangedAt = new Date();
   await user.save();
   console.log(`Admin ${admin.id} reset the password for user ${user._id}`);
 

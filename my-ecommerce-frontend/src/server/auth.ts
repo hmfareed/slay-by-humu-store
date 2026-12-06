@@ -35,12 +35,8 @@ export const publicUser = (user: Pick<IUser, '_id' | 'name' | 'email' | 'role' |
   mustChangePassword: !!user.mustChangePassword,
 });
 
-// A JSON response that also starts (or renews) the user's login session.
-export function sessionResponse(
-  user: Pick<IUser, '_id' | 'name' | 'email' | 'role' | 'avatar' | 'mustChangePassword'>,
-  status = 200,
-) {
-  const res = NextResponse.json(publicUser(user), { status });
+// Starts (or renews) the user's login session on a response.
+export function setSession(res: NextResponse, user: Pick<IUser, '_id'>) {
   res.cookies.set(SESSION_COOKIE, generateToken(user), {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
@@ -50,6 +46,21 @@ export function sessionResponse(
   });
   return res;
 }
+
+// A JSON response with the account that also starts the user's login session.
+export function sessionResponse(
+  user: Pick<IUser, '_id' | 'name' | 'email' | 'role' | 'avatar' | 'mustChangePassword'>,
+  status = 200,
+) {
+  return setSession(NextResponse.json(publicUser(user), { status }), user);
+}
+
+// Whether a token was issued before the account's password last changed.
+// Token times are whole seconds, so a session issued in the same second as the
+// change (the fresh one the change hands out) still counts.
+export const issuedBeforePasswordChange = (issuedAt: unknown, passwordChangedAt: Date | undefined) =>
+  !!passwordChangedAt &&
+  (typeof issuedAt !== 'number' || issuedAt < Math.floor(passwordChangedAt.getTime() / 1000));
 
 export function clearSession(res: NextResponse) {
   res.cookies.set(SESSION_COOKIE, '', { httpOnly: true, path: '/', maxAge: 0 });
@@ -114,8 +125,10 @@ export const resolveUser = async (token: string): Promise<AuthUser | null> => {
   const decoded = jwt.verify(token, jwtSecret());
   if (!decoded || typeof decoded !== 'object' || !decoded.id) return null;
 
-  const user = await User.findById(decoded.id).select('name email role avatar isActive').lean();
+  const user = await User.findById(decoded.id).select('name email role avatar isActive passwordChangedAt').lean();
   if (!user || !user.isActive) return null;
+  // Signed out by a password change since this session began
+  if (issuedBeforePasswordChange(decoded.iat, user.passwordChangedAt)) return null;
 
   return {
     id: user._id.toString(),

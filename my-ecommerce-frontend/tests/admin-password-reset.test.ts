@@ -109,7 +109,9 @@ describe('forced password change after a reset', () => {
     expect(changed.data.user).toMatchObject({ email: customer.email, mustChangePassword: false });
     expect(changed.data.user.password).toBeUndefined();
 
-    expect((await call(me.GET, 'GET', '/api/users/me', { token })).data.mustChangePassword).toBe(false);
+    // The change hands this device a fresh session
+    const renewed = sessionCookie(changed)!.value;
+    expect((await call(me.GET, 'GET', '/api/users/me', { token: renewed })).data.mustChangePassword).toBe(false);
     const again = await loginWith(customer.email, 'mynewpassword1');
     expect(again.data.mustChangePassword).toBe(false);
   });

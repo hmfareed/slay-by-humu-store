@@ -1,13 +1,15 @@
 import bcrypt from 'bcryptjs';
-import { handler, json, fail, readJson } from '@/src/server/http';
+import { NextResponse } from 'next/server';
+import { handler, fail, readJson } from '@/src/server/http';
 import { rateLimit } from '@/src/server/rateLimit';
-import { publicUser, requireUser } from '@/src/server/auth';
+import { publicUser, requireUser, setSession } from '@/src/server/auth';
 import { User } from '@/src/server/models';
 import { passwordError } from '@/src/server/users';
 
 const passwordLimiter = rateLimit({ name: 'password-change', windowMs: 15 * 60 * 1000, max: 10, message: 'Too many password change attempts. Please try again later.' });
 
-// PUT /api/users/me/password — change password
+// PUT /api/users/me/password — change password. Signs out every other device;
+// this one gets a fresh session.
 export const PUT = handler(async (req) => {
   const limited = await passwordLimiter(req);
   if (limited) return limited;
@@ -32,7 +34,8 @@ export const PUT = handler(async (req) => {
   user.password = await bcrypt.hash(newPassword, salt);
   // A temporary password from the store has now been replaced
   user.mustChangePassword = false;
+  user.passwordChangedAt = new Date();
   await user.save();
 
-  return json({ message: 'Password changed successfully', user: publicUser(user) });
+  return setSession(NextResponse.json({ message: 'Password changed successfully', user: publicUser(user) }), user);
 });
