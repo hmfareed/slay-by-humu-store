@@ -1,5 +1,5 @@
 // Gives an existing account the admin role.
-// Usage (from my-ecommerce-frontend, reads MONGO_URI from .env.local):
+// Usage (from slaybyhumu, reads MONGO_URI from .env.local):
 //   bun run make-admin <user-email>
 import mongoose from 'mongoose';
 import { connectDB } from '../src/server/db';

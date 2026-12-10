@@ -82,7 +82,7 @@ describe('search engine product data (JSON-LD)', () => {
         price: '450.00',
         priceCurrency: 'GHS',
         availability: 'https://schema.org/InStock',
-        url: `https://slaybyhumu.vercel.app/products/${wigId}`,
+        url: `https://slaybyhumu.store/products/${wigId}`,
       },
       aggregateRating: { ratingValue: 4.7, reviewCount: 3 },
     });
@@ -105,17 +105,17 @@ describe('sitemap and robots.txt', () => {
   it('lists the main pages and every product', async () => {
     const entries = await sitemap();
     const urls = entries.map((e) => e.url);
-    expect(urls).toContain('https://slaybyhumu.vercel.app');
-    expect(urls).toContain('https://slaybyhumu.vercel.app/products');
-    expect(urls).toContain('https://slaybyhumu.vercel.app/privacy');
-    const product = entries.find((e) => e.url === `https://slaybyhumu.vercel.app/products/${wigId}`);
+    expect(urls).toContain('https://slaybyhumu.store');
+    expect(urls).toContain('https://slaybyhumu.store/products');
+    expect(urls).toContain('https://slaybyhumu.store/privacy');
+    const product = entries.find((e) => e.url === `https://slaybyhumu.store/products/${wigId}`);
     expect(product?.lastModified).toBeInstanceOf(Date);
     expect(product?.images).toEqual(['https://res.cloudinary.com/test/image/upload/v1/wig-front.jpg']);
   });
 
   it('keeps search engines out of private pages and points them to the sitemap', () => {
     const rules = robots();
-    expect(rules.sitemap).toBe('https://slaybyhumu.vercel.app/sitemap.xml');
+    expect(rules.sitemap).toBe('https://slaybyhumu.store/sitemap.xml');
     const disallow = (Array.isArray(rules.rules) ? rules.rules[0] : rules.rules).disallow;
     for (const path of ['/admin', '/account', '/checkout', '/api/', '/track-order/']) expect(disallow).toContain(path);
   });

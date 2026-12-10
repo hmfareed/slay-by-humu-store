@@ -5,6 +5,6 @@ export const SITE_NAME = 'Slay by Humu';
 
 export const SITE_URL = (() => {
   const raw = (process.env.FRONTEND_URL || '').trim().replace(/\/+$/, '');
-  if (!raw) return 'https://slaybyhumu.vercel.app';
+  if (!raw) return 'https://slaybyhumu.store';
   return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
 })();

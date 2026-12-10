@@ -1,6 +1,6 @@
 # Frontend checks and codemods
 
-Plain Node scripts that check or rewrite files in `my-ecommerce-frontend`. They need no dependencies and no database. Run them from the repository root.
+Plain Node scripts that check or rewrite files in `slaybyhumu`. They need no dependencies and no database. Run them from the repository root.
 
 ## Checks
 
@@ -27,6 +27,6 @@ node scripts/generate-pwa-icons.js  # regenerate PWA icons from Logo/ (needs Pyt
 Giving an account the admin role lives in the app, because it uses the app's database models:
 
 ```bash
-cd my-ecommerce-frontend
+cd slaybyhumu
 bun run make-admin <user-email>
 ```
