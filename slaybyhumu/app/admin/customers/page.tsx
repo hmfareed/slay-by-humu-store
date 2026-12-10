@@ -354,7 +354,13 @@ function AdminCustomersContent() {
                         handleToggleStatus(user._id);
                       }} 
                       disabled={actionLoading === user._id}
-                      className="p-2 bg-zinc-100 dark:bg-zinc-800 hover:text-amber-600 active:scale-95 rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed"
+                      className={`p-2 rounded-lg border active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                        user.isActive !== false
+                          ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 hover:bg-amber-500 hover:border-amber-500 hover:text-white dark:hover:text-white'
+                          : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 hover:bg-emerald-500 hover:border-emerald-500 hover:text-white dark:hover:text-white'
+                      }`}
+                      title={user.isActive !== false ? 'Disable account' : 'Enable account'}
+                      aria-label={user.isActive !== false ? `Disable ${user.name}` : `Enable ${user.name}`}
                     >
                       {user.isActive !== false ? <UserX size={15} /> : <UserCheck size={15} />}
                     </button>
@@ -364,7 +370,9 @@ function AdminCustomersContent() {
                         setUserToDelete({ id: user._id, name: user.name });
                       }} 
                       disabled={actionLoading === user._id}
-                      className="p-2 bg-rose-500/10 text-rose-500 hover:bg-rose-500 hover:text-white active:scale-95 rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed"
+                      className="p-2 bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 hover:bg-rose-500 hover:border-rose-500 hover:text-white dark:hover:text-white active:scale-95 rounded-lg transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      title="Delete permanently"
+                      aria-label={`Delete ${user.name}`}
                     >
                       <Trash2 size={15} />
                     </button>
@@ -501,7 +509,7 @@ function AdminCustomersContent() {
                     <td className="px-6 py-4 text-right">
                       {user.role !== 'admin' && (
                         <div
-                          className="inline-flex items-center justify-end gap-1 text-zinc-500"
+                          className="inline-flex items-center justify-end gap-1.5"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <button 
@@ -510,8 +518,13 @@ function AdminCustomersContent() {
                               handleToggleStatus(user._id);
                             }} 
                             disabled={actionLoading === user._id}
-                            className="p-2 text-zinc-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-500/10 rounded-lg active:scale-95 transition-all cursor-pointer disabled:cursor-not-allowed"
+                            className={`p-2 rounded-lg border active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                              user.isActive !== false
+                                ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 hover:bg-amber-500 hover:border-amber-500 hover:text-white dark:hover:text-white'
+                                : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 hover:bg-emerald-500 hover:border-emerald-500 hover:text-white dark:hover:text-white'
+                            }`}
                             title={user.isActive !== false ? 'Disable account' : 'Enable account'}
+                            aria-label={user.isActive !== false ? `Disable ${user.name}` : `Enable ${user.name}`}
                           >
                             {user.isActive !== false ? <UserX size={15} /> : <UserCheck size={15} />}
                           </button>
@@ -521,8 +534,9 @@ function AdminCustomersContent() {
                               setUserToDelete({ id: user._id, name: user.name });
                             }} 
                             disabled={actionLoading === user._id}
-                            className="p-2 text-zinc-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-lg active:scale-95 transition-all cursor-pointer disabled:cursor-not-allowed"
+                            className="p-2 bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 hover:bg-rose-500 hover:border-rose-500 hover:text-white dark:hover:text-white rounded-lg active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             title="Delete permanently"
+                            aria-label={`Delete ${user.name}`}
                           >
                             <Trash2 size={15} />
                           </button>
