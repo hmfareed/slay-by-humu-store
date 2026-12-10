@@ -112,7 +112,7 @@ export default function LoginPage() {
         setTimeout(() => {
           if (data.mustChangePassword) {
             // Signed in with a temporary password from the store
-            router.push('/account/change-password');
+            router.push('/account/settings');
           } else if (data.role === 'admin') {
             router.push('/admin');
           } else {

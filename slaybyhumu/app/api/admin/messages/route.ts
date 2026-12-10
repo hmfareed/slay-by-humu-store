@@ -17,8 +17,13 @@ export const POST = handler(async (req) => {
       return json({ message: 'Message sent successfully to the user' });
     }
 
-    const users = await User.find({ role: 'user' }).select('_id');
-    await Notification.insertMany(users.map((user) => ({ user: user._id, title, message, type: 'system' })));
+    const users = await User.find({
+      role: 'user',
+      'notificationPreferences.promotions': { $ne: false },
+    }).select('_id');
+    if (users.length > 0) {
+      await Notification.insertMany(users.map((user) => ({ user: user._id, title, message, type: 'system' })));
+    }
     return json({ message: `Message broadcasted to ${users.length} users successfully` });
   } catch (error) {
     console.error('Error sending message:', error);

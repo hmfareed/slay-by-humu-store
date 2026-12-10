@@ -1,5 +1,15 @@
 import { Schema, model, models, type Model, type Types } from 'mongoose';
 
+export interface IUserNotificationPreferences {
+  orderUpdates: boolean;
+  promotions: boolean;
+}
+
+export const DEFAULT_USER_NOTIFICATION_PREFERENCES: IUserNotificationPreferences = {
+  orderUpdates: true,
+  promotions: true,
+};
+
 export interface IUser {
   _id: Types.ObjectId;
   name: string;
@@ -15,6 +25,8 @@ export interface IUser {
   // Sessions issued before this time are refused, so changing or resetting a
   // password signs out every other device
   passwordChangedAt?: Date;
+  // Customer in-app notification preferences (honored by src/server/notifications.ts)
+  notificationPreferences?: IUserNotificationPreferences;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -30,6 +42,10 @@ const userSchema = new Schema<IUser>(
     isActive: { type: Boolean, default: true },
     mustChangePassword: { type: Boolean, default: false },
     passwordChangedAt: { type: Date },
+    notificationPreferences: {
+      orderUpdates: { type: Boolean, default: true },
+      promotions: { type: Boolean, default: true },
+    },
   },
   { timestamps: true },
 );
