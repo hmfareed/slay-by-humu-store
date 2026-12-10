@@ -1,11 +1,11 @@
 'use client';
 
 import { Suspense, useState, useEffect } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { API_URL } from '@/src/lib/api';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, Eye, UserX, UserCheck, Trash2, AlertCircle, RefreshCw, CheckCircle2, X } from 'lucide-react';
+import { Search, UserX, UserCheck, Trash2, AlertCircle, RefreshCw, CheckCircle2, X, ChevronRight } from 'lucide-react';
 import { hasSession, setCachedUser } from '@/src/lib/session';
 
 interface User {
@@ -22,6 +22,7 @@ interface User {
 }
 
 function AdminCustomersContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const urlSearch = searchParams.get('search');
   const [prevUrlSearch, setPrevUrlSearch] = useState<string | null>(urlSearch);
@@ -136,6 +137,21 @@ function AdminCustomersContent() {
     } finally {
       setIsDeletingUser(false);
     }
+  };
+
+  const handleRowClick = (e: React.MouseEvent, userId: string) => {
+    const selection = window.getSelection();
+    if (selection && selection.toString().length > 0) return;
+
+    const target = e.target as HTMLElement;
+    if (target.closest('button, a, input, select, textarea')) return;
+
+    const href = `/admin/customers/${userId}`;
+    if (e.metaKey || e.ctrlKey) {
+      window.open(href, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    router.push(href);
   };
 
   const filteredUsers = users.filter(u =>
@@ -264,9 +280,17 @@ function AdminCustomersContent() {
           <div className="py-16 text-center text-zinc-500 text-sm">No customers match your query.</div>
         ) : (
           filteredUsers.map((user) => (
-            <div key={user._id} className="bg-white dark:bg-[#121212] border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-5 shadow-sm relative overflow-hidden">
+            <div
+              key={user._id}
+              onClick={(e) => handleRowClick(e, user._id)}
+              className="bg-white dark:bg-[#121212] border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-5 shadow-sm relative overflow-hidden cursor-pointer hover:bg-zinc-50 dark:hover:bg-white/[0.035] hover:border-zinc-300/80 dark:hover:border-zinc-700/80 active:scale-[0.99] transition-all duration-150 group"
+            >
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-[#C5A059] opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+              />
               <div className="flex items-center gap-3.5 mb-4">
-                <div className="w-11 h-11 rounded-full flex items-center justify-center font-serif font-bold text-[#C5A059] bg-zinc-900 dark:bg-zinc-800 border border-[#C5A059]/30 overflow-hidden flex-shrink-0">
+                <div className="w-11 h-11 rounded-full flex items-center justify-center font-serif font-bold text-[#C5A059] bg-zinc-900 dark:bg-zinc-800 border border-[#C5A059]/30 group-hover:border-[#C5A059]/70 transition-colors overflow-hidden flex-shrink-0">
                   {user.avatar ? (
                     <img 
                       src={user.avatar} 
@@ -280,13 +304,22 @@ function AdminCustomersContent() {
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h3 className="font-semibold text-zinc-900 dark:text-white flex items-center gap-2 text-sm truncate">
-                    {user.name}
-                    {user.role === 'admin' && (
-                      <span className="text-[9px] bg-[#C5A059]/10 text-[#C5A059] border border-[#C5A059]/30 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">
-                        Admin
-                      </span>
-                    )}
+                  <h3 className="text-sm truncate">
+                    <Link
+                      href={`/admin/customers/${user._id}`}
+                      className="font-semibold text-zinc-900 dark:text-white group-hover:text-[#C5A059] transition-colors inline-flex items-center gap-1.5 max-w-full"
+                    >
+                      <span className="truncate">{user.name}</span>
+                      {user.role === 'admin' && (
+                        <span className="text-[9px] bg-[#C5A059]/10 text-[#C5A059] border border-[#C5A059]/30 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider flex-shrink-0">
+                          Admin
+                        </span>
+                      )}
+                      <ChevronRight
+                        size={14}
+                        className="text-zinc-400/70 group-hover:text-[#C5A059] group-hover:translate-x-0.5 transition-all duration-150 flex-shrink-0"
+                      />
+                    </Link>
                   </h3>
                   <p className="text-xs text-zinc-500 truncate">{user.email}</p>
                 </div>
@@ -313,32 +346,30 @@ function AdminCustomersContent() {
                 }`}>
                   {user.isActive !== false ? 'Active' : 'Disabled'}
                 </span>
-                <div className="flex gap-1.5">
-                  <Link 
-                    href={`/admin/customers/${user._id}`} 
-                    className="p-2 bg-zinc-100 dark:bg-zinc-800 hover:text-[#C5A059] active:scale-95 rounded-lg transition-colors"
-                  >
-                    <Eye size={15} />
-                  </Link>
-                  {user.role !== 'admin' && (
-                    <>
-                      <button 
-                        onClick={() => handleToggleStatus(user._id)} 
-                        disabled={actionLoading === user._id}
-                        className="p-2 bg-zinc-100 dark:bg-zinc-800 hover:text-amber-600 active:scale-95 rounded-lg transition-colors"
-                      >
-                        {user.isActive !== false ? <UserX size={15} /> : <UserCheck size={15} />}
-                      </button>
-                      <button 
-                        onClick={() => setUserToDelete({ id: user._id, name: user.name })} 
-                        disabled={actionLoading === user._id}
-                        className="p-2 bg-rose-500/10 text-rose-500 hover:bg-rose-500 hover:text-white active:scale-95 rounded-lg transition-colors"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </>
-                  )}
-                </div>
+                {user.role !== 'admin' && (
+                  <div className="inline-flex gap-1.5" onClick={(e) => e.stopPropagation()}>
+                    <button 
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleStatus(user._id);
+                      }} 
+                      disabled={actionLoading === user._id}
+                      className="p-2 bg-zinc-100 dark:bg-zinc-800 hover:text-amber-600 active:scale-95 rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      {user.isActive !== false ? <UserX size={15} /> : <UserCheck size={15} />}
+                    </button>
+                    <button 
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setUserToDelete({ id: user._id, name: user.name });
+                      }} 
+                      disabled={actionLoading === user._id}
+                      className="p-2 bg-rose-500/10 text-rose-500 hover:bg-rose-500 hover:text-white active:scale-95 rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           ))
@@ -404,10 +435,18 @@ function AdminCustomersContent() {
                 </tr>
               ) : (
                 filteredUsers.map((user) => (
-                  <tr key={user._id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-900/40 transition-colors group">
-                    <td className="px-6 py-4">
+                  <tr
+                    key={user._id}
+                    onClick={(e) => handleRowClick(e, user._id)}
+                    className="cursor-pointer hover:bg-zinc-50 dark:hover:bg-white/[0.035] active:bg-zinc-100/80 dark:active:bg-white/[0.06] transition-colors duration-150 group"
+                  >
+                    <td className="relative px-6 py-4">
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-[#C5A059] opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+                      />
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full flex items-center justify-center font-serif font-bold text-sm text-[#C5A059] bg-zinc-900 dark:bg-zinc-800 border border-[#C5A059]/30 overflow-hidden flex-shrink-0">
+                        <div className="w-10 h-10 rounded-full flex items-center justify-center font-serif font-bold text-sm text-[#C5A059] bg-zinc-900 dark:bg-zinc-800 border border-[#C5A059]/30 group-hover:border-[#C5A059]/70 transition-colors overflow-hidden flex-shrink-0">
                           {user.avatar ? (
                             <img 
                               src={user.avatar} 
@@ -423,14 +462,18 @@ function AdminCustomersContent() {
                         <div>
                           <Link 
                             href={`/admin/customers/${user._id}`} 
-                            className="font-semibold text-zinc-900 dark:text-white hover:text-[#C5A059] transition-colors flex items-center gap-2"
+                            className="font-semibold text-zinc-900 dark:text-white group-hover:text-[#C5A059] transition-colors inline-flex items-center gap-1.5"
                           >
-                            {user.name}
+                            <span>{user.name}</span>
                             {user.role === 'admin' && (
                               <span className="text-[9px] bg-[#C5A059]/10 text-[#C5A059] border border-[#C5A059]/30 px-1.5 py-0.2 rounded-full font-bold uppercase tracking-wider">
                                 Admin
                               </span>
                             )}
+                            <ChevronRight
+                              size={14}
+                              className="text-[#C5A059] opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-150 flex-shrink-0"
+                            />
                           </Link>
                           <p className="text-xs text-zinc-500">{user.email}</p>
                         </div>
@@ -456,35 +499,35 @@ function AdminCustomersContent() {
                       </span>
                     </td>
                     <td className="px-6 py-4 text-right">
-                      <div className="flex items-center justify-end gap-1 text-zinc-500">
-                        <Link 
-                          href={`/admin/customers/${user._id}`} 
-                          className="p-2 text-zinc-500 hover:text-[#C5A059] hover:bg-[#C5A059]/10 rounded-lg active:scale-95 transition-all"
-                          title="View Profile"
+                      {user.role !== 'admin' && (
+                        <div
+                          className="inline-flex items-center justify-end gap-1 text-zinc-500"
+                          onClick={(e) => e.stopPropagation()}
                         >
-                          <Eye size={15} />
-                        </Link>
-                        {user.role !== 'admin' && (
-                          <>
-                            <button 
-                              onClick={() => handleToggleStatus(user._id)} 
-                              disabled={actionLoading === user._id}
-                              className="p-2 text-zinc-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-500/10 rounded-lg active:scale-95 transition-all"
-                              title={user.isActive !== false ? 'Disable account' : 'Enable account'}
-                            >
-                              {user.isActive !== false ? <UserX size={15} /> : <UserCheck size={15} />}
-                            </button>
-                            <button 
-                              onClick={() => setUserToDelete({ id: user._id, name: user.name })} 
-                              disabled={actionLoading === user._id}
-                              className="p-2 text-zinc-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-lg active:scale-95 transition-all"
-                              title="Delete permanently"
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          </>
-                        )}
-                      </div>
+                          <button 
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleToggleStatus(user._id);
+                            }} 
+                            disabled={actionLoading === user._id}
+                            className="p-2 text-zinc-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-500/10 rounded-lg active:scale-95 transition-all cursor-pointer disabled:cursor-not-allowed"
+                            title={user.isActive !== false ? 'Disable account' : 'Enable account'}
+                          >
+                            {user.isActive !== false ? <UserX size={15} /> : <UserCheck size={15} />}
+                          </button>
+                          <button 
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setUserToDelete({ id: user._id, name: user.name });
+                            }} 
+                            disabled={actionLoading === user._id}
+                            className="p-2 text-zinc-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-lg active:scale-95 transition-all cursor-pointer disabled:cursor-not-allowed"
+                            title="Delete permanently"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))
