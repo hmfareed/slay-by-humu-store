@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { Suspense, useState, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { API_URL } from '@/src/lib/api';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -20,12 +21,22 @@ interface User {
   totalSpent?: number;
 }
 
-export default function AdminCustomersPage() {
+function AdminCustomersContent() {
+  const searchParams = useSearchParams();
+  const urlSearch = searchParams.get('search');
+  const [prevUrlSearch, setPrevUrlSearch] = useState<string | null>(urlSearch);
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(urlSearch ?? '');
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+
+  if (urlSearch !== prevUrlSearch) {
+    setPrevUrlSearch(urlSearch);
+    if (urlSearch !== null) {
+      setSearch(urlSearch);
+    }
+  }
 
   // System popup state (no browser confirm/alert)
   const [userToDelete, setUserToDelete] = useState<{ id: string; name: string } | null>(null);
@@ -540,5 +551,13 @@ export default function AdminCustomersPage() {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+export default function AdminCustomersPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminCustomersContent />
+    </Suspense>
   );
 }

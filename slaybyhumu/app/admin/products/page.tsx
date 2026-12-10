@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { Suspense, useState, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { API_URL } from '@/src/lib/api';
 import { compressImage, fitsUploadLimit, TOO_LARGE_MESSAGE } from '@/src/lib/compressImage';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -44,11 +45,21 @@ const getPricingError = (price: string, salePrice: string): string | null => {
   return null;
 };
 
-export default function AdminProductsPage() {
+function AdminProductsContent() {
+  const searchParams = useSearchParams();
+  const urlSearch = searchParams.get('search');
+  const [prevUrlSearch, setPrevUrlSearch] = useState<string | null>(urlSearch);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(urlSearch ?? '');
   const [categoryFilter, setCategoryFilter] = useState('all');
+
+  if (urlSearch !== prevUrlSearch) {
+    setPrevUrlSearch(urlSearch);
+    if (urlSearch !== null) {
+      setSearch(urlSearch);
+    }
+  }
   
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -307,9 +318,15 @@ export default function AdminProductsPage() {
     && isOnSale({ price: Number(formData.price), salePrice: Number(formData.salePrice) });
 
   const filteredProducts = products.filter(p => {
-    const matchesSearch = p.name.toLowerCase().includes(search.toLowerCase()) || 
-      (p.description && p.description.toLowerCase().includes(search.toLowerCase()));
+    const q = search.trim().toLowerCase();
     const pCat = typeof p.category === 'object' ? (p.category as any).name : p.category;
+    const matchesSearch = !q ||
+      p.name.toLowerCase().includes(q) ||
+      (p.description && p.description.toLowerCase().includes(q)) ||
+      (pCat && String(pCat).toLowerCase().includes(q)) ||
+      (p.texture && p.texture.toLowerCase().includes(q)) ||
+      (p.lace && p.lace.toLowerCase().includes(q)) ||
+      (p.badge && p.badge.toLowerCase().includes(q));
     const matchesCategory = categoryFilter === 'all' || pCat === categoryFilter;
     return matchesSearch && matchesCategory;
   });
@@ -1003,5 +1020,13 @@ export default function AdminProductsPage() {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+export default function AdminProductsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminProductsContent />
+    </Suspense>
   );
 }
