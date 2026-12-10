@@ -9,7 +9,7 @@ You need [Bun](https://bun.sh) installed.
 1. Install dependencies (first time, or after they change):
 
    ```bash
-   cd my-ecommerce-frontend
+   cd slaybyhumu
    bun install
    ```
 

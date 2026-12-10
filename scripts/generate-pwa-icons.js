@@ -9,7 +9,7 @@ from PIL import Image, ImageFilter, ImageDraw
 import os
 
 source_path = 'Logo/Slaybyhumu logo.jpg'
-out_dir = 'my-ecommerce-frontend/public/icons'
+out_dir = 'slaybyhumu/public/icons'
 os.makedirs(out_dir, exist_ok=True)
 
 img = Image.open(source_path)
@@ -48,8 +48,8 @@ icon_maskable.save(os.path.join(out_dir, 'icon-maskable-512x512.png'), optimize=
 
 # 5. Favicon ICO (multi-size 16, 32, 48)
 icon_48 = generate_square_icon(1350, 48)
-icon_48.save('my-ecommerce-frontend/public/favicon.ico', sizes=[(16, 16), (32, 32), (48, 48)])
-icon_48.save('my-ecommerce-frontend/app/favicon.ico', sizes=[(16, 16), (32, 32), (48, 48)])
+icon_48.save('slaybyhumu/public/favicon.ico', sizes=[(16, 16), (32, 32), (48, 48)])
+icon_48.save('slaybyhumu/app/favicon.ico', sizes=[(16, 16), (32, 32), (48, 48)])
 `;
 
 execSync(`python -c "${pythonScript.replace(/"/g, '\\"')}"`, { stdio: 'inherit' });

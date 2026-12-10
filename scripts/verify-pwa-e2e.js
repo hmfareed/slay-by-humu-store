@@ -3,7 +3,7 @@ const path = require('path');
 const assert = require('assert');
 
 const ROOT = path.join(__dirname, '..');
-const FRONTEND = path.join(ROOT, 'my-ecommerce-frontend');
+const FRONTEND = path.join(ROOT, 'slaybyhumu');
 
 console.log('--- Starting Comprehensive PWA E2E Verification ---');
 

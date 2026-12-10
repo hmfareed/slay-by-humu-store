@@ -18,7 +18,7 @@ function walk(dir) {
   return results;
 }
 
-const frontendDir = path.join(__dirname, '../my-ecommerce-frontend');
+const frontendDir = path.join(__dirname, '../slaybyhumu');
 const dirsToScan = [
   path.join(frontendDir, 'app'),
   path.join(frontendDir, 'components')

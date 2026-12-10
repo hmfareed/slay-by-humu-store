@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: my-ecommerce-frontend
+        working-directory: slaybyhumu
 
     services:
       mongo:
