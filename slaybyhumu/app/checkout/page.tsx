@@ -8,7 +8,11 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useNotification } from '@/src/context/NotificationContext';
 import { useAuth } from '@/src/context/AuthContext';
+import { useStoreSettings } from '@/src/context/StoreSettingsContext';
 import { API_URL } from '@/src/lib/api';
+import { SITE_NAME } from '@/src/lib/site';
+import { whatsappLink } from '@/src/lib/contact';
+import { DEFAULT_CLOSED_MESSAGE, findRegionRate } from '@/src/lib/storeSettings';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
 import { saveGuestOrder } from '@/src/lib/guestOrders';
@@ -56,6 +60,9 @@ const addressFields = (a: SavedAddress): Partial<CheckoutFormValues> => ({
 export default function CheckoutPage() {
   const { showNotification } = useNotification();
   const { isLoggedIn, user } = useAuth();
+  const { settings: storeSettings } = useStoreSettings();
+  const brand = storeSettings.storeName || SITE_NAME;
+  const isStoreClosed = !storeSettings.storeOpen;
 
   const [form, setForm] = useState<CheckoutFormValues>(EMPTY_FORM);
   // Fields the customer has typed in; prefilled values never overwrite these
@@ -82,13 +89,6 @@ export default function CheckoutPage() {
 
   const cartItems = useCartStore((state) => state.items);
   const totalPrice = useCartStore((state) => state.getTotalPrice());
-
-  // Paystack Ghana fee: 1.95% (no flat fee for GHS).
-  // We pass the fee to the customer so the store always nets the full product total.
-  // Formula: grossTotal = productTotal / (1 - 0.0195)
-  const PAYSTACK_RATE = 0.0195;
-  const paystackFee = parseFloat((totalPrice * PAYSTACK_RATE / (1 - PAYSTACK_RATE)).toFixed(2));
-  const grandTotal = parseFloat((totalPrice + paystackFee).toFixed(2));
 
   // Fill in values the customer hasn't typed over yet
   const prefill = useCallback((values: Partial<CheckoutFormValues>) => {
@@ -145,7 +145,26 @@ export default function CheckoutPage() {
   const loadingProfile = !!user?._id && profileLoadedFor !== user._id;
 
   const details = useMemo(() => toDetails(form), [form]);
-  const clientErrors = useMemo(() => validateCheckout(details), [details]);
+  const selectedRegionRate = useMemo(
+    () => findRegionRate(storeSettings.deliveryRegions, details.delivery.region),
+    [storeSettings.deliveryRegions, details.delivery.region],
+  );
+  const deliveryFee = selectedRegionRate ? selectedRegionRate.fee : 0;
+
+  // Paystack Ghana fee: 1.95% (no flat fee for GHS).
+  // Matches server formula in /api/payments/initialize: chargedAmount = (subtotal + deliveryFee) / (1 - 0.0195)
+  const PAYSTACK_RATE = 0.0195;
+  const orderTotal = parseFloat((totalPrice + deliveryFee).toFixed(2));
+  const grandTotal = parseFloat((orderTotal / (1 - PAYSTACK_RATE)).toFixed(2));
+  const paystackFee = parseFloat((grandTotal - orderTotal).toFixed(2));
+
+  const clientErrors = useMemo(() => {
+    const base = validateCheckout(details);
+    if (!base.region && details.delivery.region && !selectedRegionRate) {
+      base.region = `Delivery is not currently available in ${details.delivery.region}. Please choose an available region.`;
+    }
+    return base;
+  }, [details, selectedRegionRate]);
   const errors: CheckoutErrors = showErrors ? { ...serverErrors, ...clientErrors } : {};
 
   const handleChange = (field: CheckoutField, value: string) => {
@@ -184,6 +203,10 @@ export default function CheckoutPage() {
 
   const handlePlaceOrder = async () => {
     if (cartItems.length === 0 || loading) return;
+    if (isStoreClosed) {
+      showNotification(storeSettings.closedMessage || DEFAULT_CLOSED_MESSAGE, 'error');
+      return;
+    }
 
     const isGuest = !isLoggedIn;
 
@@ -211,7 +234,7 @@ export default function CheckoutPage() {
         deliveryInstructions: delivery.instructions,
       };
       const profileOptions = isGuest ? {} : { saveToProfile, addressId: selectedAddressId || undefined };
-      const fingerprint = JSON.stringify({ isGuest, contact, shippingAddress, items: orderItemsPayload, ...profileOptions });
+      const fingerprint = JSON.stringify({ isGuest, contact, shippingAddress, deliveryFee, items: orderItemsPayload, ...profileOptions });
 
       let activeOrderId = pendingOrder?.fingerprint === fingerprint ? pendingOrder.orderId : '';
       let activeGuestToken = pendingOrder?.fingerprint === fingerprint ? pendingOrder.guestToken : undefined;
@@ -441,7 +464,7 @@ export default function CheckoutPage() {
       <nav className="sticky top-0 z-50 bg-brand-bg  border-b border-brand-text/5">
         <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-5 flex justify-between items-center">
           <Link href="/" className="text-3xl font-bold tracking-tighter">
-            Slay by Humu
+            {brand}
             <span className="text-brand-accent">.</span>
           </Link>
           
@@ -466,6 +489,26 @@ export default function CheckoutPage() {
           <h1 className="text-4xl md:text-5xl font-bold tracking-tighter mb-2">Checkout</h1>
           <p className="text-brand-muted font-sans">Just a few details and you&apos;re done.</p>
         </motion.div>
+
+        {isStoreClosed && (
+          <div
+            role="alert"
+            className="mb-8 rounded-2xl bg-amber-500/10 border border-amber-500/30 p-5 font-sans flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div>
+              <p className="font-semibold text-brand-text text-base">Checkout is temporarily paused</p>
+              <p className="text-sm text-brand-muted mt-1">{storeSettings.closedMessage || DEFAULT_CLOSED_MESSAGE}</p>
+            </div>
+            <a
+              href={whatsappLink(undefined, storeSettings.contactPhone)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0 inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-brand-accent text-white text-xs font-semibold uppercase tracking-wider hover:opacity-90 transition-opacity"
+            >
+              Contact us on WhatsApp
+            </a>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-x-16 gap-y-10">
           {/* Contact + delivery details */}
@@ -525,6 +568,7 @@ export default function CheckoutPage() {
                   onSelectAddress={handleSelectAddress}
                   saveToProfile={saveToProfile}
                   onSaveToProfileChange={setSaveToProfile}
+                  allowedRegions={storeSettings.deliveryRegions}
                 />
                 {/* Lets the keyboard's Go/Enter key place the order */}
                 <button type="submit" className="sr-only" tabIndex={-1} aria-hidden="true">
@@ -577,6 +621,22 @@ export default function CheckoutPage() {
                   <span>Subtotal</span>
                   <span>₵{totalPrice.toFixed(2)}</span>
                 </div>
+                {/* Region delivery fee */}
+                <div className="flex justify-between text-base font-sans text-brand-muted">
+                  <span>
+                    Delivery
+                    {selectedRegionRate ? (
+                      <span className="text-xs ml-1.5 opacity-80">({selectedRegionRate.region})</span>
+                    ) : null}
+                  </span>
+                  <span>
+                    {selectedRegionRate
+                      ? deliveryFee > 0
+                        ? `₵${deliveryFee.toFixed(2)}`
+                        : 'Free'
+                      : 'Select region'}
+                  </span>
+                </div>
                 {/* Paystack processing fee — paid by customer */}
                 <div className="flex justify-between text-sm font-sans text-brand-muted">
                   <span className="flex items-center gap-1.5">
@@ -595,15 +655,24 @@ export default function CheckoutPage() {
                   <span>Total</span>
                   <span>₵{grandTotal.toFixed(2)}</span>
                 </div>
+                {storeSettings.estimatedDeliveryTime && (
+                  <p className="text-xs font-sans text-brand-muted pt-1">
+                    Estimated delivery: {storeSettings.estimatedDeliveryTime}
+                  </p>
+                )}
               </div>
 
               {/* Combined Payment Button */}
               <button
                 onClick={handlePlaceOrder}
-                disabled={loading || loadingProfile}
+                disabled={loading || loadingProfile || isStoreClosed}
                 className="w-full btn-gold py-5 text-xl tracking-wide disabled:opacity-50 disabled:cursor-not-allowed group relative overflow-hidden"
               >
-                {loading ? (
+                {isStoreClosed ? (
+                  <span className="relative z-10 flex items-center justify-center gap-2">
+                    Store Temporarily Closed
+                  </span>
+                ) : loading ? (
                   <span className="relative z-10 flex items-center justify-center gap-3">
                     <span className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
                     Processing...

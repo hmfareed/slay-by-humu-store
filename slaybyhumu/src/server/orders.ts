@@ -54,6 +54,8 @@ export const toTrackingView = (order: IOrder) => ({
   status: order.status,
   paymentStatus: order.paymentStatus,
   paymentMethod: order.paymentMethod,
+  subtotal: order.subtotal,
+  deliveryFee: order.deliveryFee ?? 0,
   totalAmount: order.totalAmount,
   processingFee: order.processingFee,
   chargedAmount: order.chargedAmount,

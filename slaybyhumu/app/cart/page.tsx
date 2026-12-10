@@ -6,6 +6,8 @@ import { useCartStore } from '@/src/store/cartStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Minus, Plus, Trash2, ShoppingBag, ArrowRight } from 'lucide-react';
 import { useNotification } from '@/src/context/NotificationContext';
+import { useStoreSettings } from '@/src/context/StoreSettingsContext';
+import { DEFAULT_CLOSED_MESSAGE, formatDeliveryFeeSummary } from '@/src/lib/storeSettings';
 import { API_URL } from '@/src/lib/api';
 import { hasSession } from '@/src/lib/session';
 import { getOptimizedImageUrl } from '@/src/lib/images';
@@ -20,6 +22,9 @@ export default function CartPage() {
   const totalPrice = useCartStore((s) => s.getTotalPrice());
   const setItems = useCartStore((s) => s.setItems);
   const { showNotification } = useNotification();
+  const { settings: storeSettings } = useStoreSettings();
+  const deliverySummary = formatDeliveryFeeSummary(storeSettings.deliveryRegions);
+  const isStoreClosed = !storeSettings.storeOpen;
 
   const [mounted, setMounted] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -229,27 +234,39 @@ export default function CartPage() {
                   <span>₵{totalPrice.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-brand-muted">
-                  <span>Shipping</span>
-                  <span className="text-brand-accent italic font-medium">Complimentary</span>
+                  <span>Delivery (by region)</span>
+                  <span className="text-brand-text font-medium">{deliverySummary}</span>
                 </div>
               </div>
 
               <div className="border-t border-brand-text/5 pt-4 mb-6">
                 <div className="flex justify-between font-sans font-bold text-xl">
-                  <span>Total</span>
+                  <span>Estimated Subtotal</span>
                   <span>₵{totalPrice.toFixed(2)}</span>
                 </div>
+                {storeSettings.estimatedDeliveryTime && (
+                  <p className="text-xs text-brand-muted mt-1.5 font-sans">
+                    Estimated delivery: {storeSettings.estimatedDeliveryTime}
+                  </p>
+                )}
               </div>
 
-              <Link
-                href="/checkout"
-                className="btn-gold w-full py-4 text-sm shadow-soft"
-              >
-                Proceed to Checkout
-              </Link>
+              {isStoreClosed ? (
+                <div role="alert" className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 text-sm font-sans text-brand-text text-center">
+                  <p className="font-semibold">Checkout is temporarily paused</p>
+                  <p className="text-xs text-brand-muted mt-1">{storeSettings.closedMessage || DEFAULT_CLOSED_MESSAGE}</p>
+                </div>
+              ) : (
+                <Link
+                  href="/checkout"
+                  className="btn-gold w-full py-4 text-sm shadow-soft"
+                >
+                  Proceed to Checkout
+                </Link>
+              )}
 
               <p className="text-center text-[10px] text-brand-muted mt-4 font-sans tracking-widest uppercase">
-                Taxes calculated at checkout
+                Final delivery &amp; processing fees calculated at checkout
               </p>
             </motion.div>
           </>

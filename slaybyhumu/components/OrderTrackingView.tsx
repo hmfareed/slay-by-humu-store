@@ -8,6 +8,8 @@ export type TrackedOrder = {
   orderNumber?: string;
   status: string;
   paymentStatus: string;
+  subtotal?: number;
+  deliveryFee?: number;
   totalAmount: number;
   processingFee?: number;
   chargedAmount?: number;
@@ -82,7 +84,18 @@ export default function OrderTrackingView({ order, claimHref }: { order: Tracked
       </ul>
 
       <dl className="space-y-2 text-sm mb-8">
-        <div className="flex justify-between"><dt className="text-brand-muted">Subtotal</dt><dd className="tabular-nums">{formatGHS(order.totalAmount)}</dd></div>
+        <div className="flex justify-between">
+          <dt className="text-brand-muted">Subtotal</dt>
+          <dd className="tabular-nums">
+            {formatGHS(order.subtotal ?? Math.max(0, order.totalAmount - (order.deliveryFee ?? 0)))}
+          </dd>
+        </div>
+        {!!order.deliveryFee && (
+          <div className="flex justify-between">
+            <dt className="text-brand-muted">Delivery</dt>
+            <dd className="tabular-nums">{formatGHS(order.deliveryFee)}</dd>
+          </div>
+        )}
         {!!order.processingFee && (
           <div className="flex justify-between"><dt className="text-brand-muted">Processing fee</dt><dd className="tabular-nums">{formatGHS(order.processingFee)}</dd></div>
         )}

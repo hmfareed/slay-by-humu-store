@@ -2,24 +2,32 @@
 
 import { useState } from 'react';
 import MagneticButton from '@/components/MagneticButton';
-import { contactMessage, whatsappLink } from '@/src/lib/contact';
+import { contactMessage, formatPhoneDisplay, whatsappLink } from '@/src/lib/contact';
+import { useStoreSettings } from '@/src/context/StoreSettingsContext';
+import { SITE_NAME } from '@/src/lib/site';
 
 const inputClass =
   'w-full bg-transparent border border-brand-text/20 text-brand-text px-4 py-3 focus:outline-none focus:border-brand-accent transition-colors';
 
 export default function ContactPage() {
+  const { settings } = useStoreSettings();
+  const brand = settings.storeName || SITE_NAME;
+  const displayPhone = formatPhoneDisplay(settings.contactPhone);
+
   const [form, setForm] = useState({ name: '', orderNumber: '', message: '' });
   const [opened, setOpened] = useState(false);
 
   const update = (field: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm({ ...form, [field]: e.target.value });
 
-  // The store has no email inbox yet, so the form drafts the message in
-  // WhatsApp (the app on phones, WhatsApp Web on computers) for the customer
-  // to send. Nothing is sent from here.
+  const buildWhatsAppUrl = () =>
+    whatsappLink(contactMessage({ ...form, storeName: brand }), settings.contactPhone);
+
+  // The form drafts the message in WhatsApp (the app on phones, WhatsApp Web on computers)
+  // for the customer to send. Nothing is sent from here.
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const url = whatsappLink(contactMessage(form));
+    const url = buildWhatsAppUrl();
     // Not 'noopener' in the features: with it, window.open always returns null
     // and the fallback below would fire every time
     const tab = window.open(url, '_blank');
@@ -34,7 +42,7 @@ export default function ContactPage() {
       <div className="max-w-4xl mx-auto px-6 lg:px-8">
         <h1 className="text-4xl md:text-5xl font-serif mb-8 text-center">Contact Us</h1>
         <p className="text-center text-brand-text/80 mb-12 max-w-xl mx-auto">
-          We would love to hear from you. Whether you have a question about our products, need assistance with an order, or just want to share your Slay By Humu experience, our team is here to help.
+          We would love to hear from you. Whether you have a question about our products, need assistance with an order, or just want to share your {brand} experience, our team is here to help.
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
@@ -43,15 +51,27 @@ export default function ContactPage() {
             <div>
               <h3 className="text-sm tracking-[0.2em] font-bold text-brand-accent uppercase mb-2">WhatsApp</h3>
               <a
-                href="https://wa.me/233544886256"
+                href={whatsappLink(undefined, settings.contactPhone)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-brand-text/80 hover:text-brand-accent transition-colors"
               >
-                +233 54 488 6256
+                {displayPhone}
               </a>
               <p className="text-brand-text/60 text-sm mt-1">The fastest way to reach us about an order.</p>
             </div>
+            {settings.contactEmail && (
+              <div>
+                <h3 className="text-sm tracking-[0.2em] font-bold text-brand-accent uppercase mb-2">Email</h3>
+                <a
+                  href={`mailto:${settings.contactEmail}`}
+                  className="text-brand-text/80 hover:text-brand-accent transition-colors"
+                >
+                  {settings.contactEmail}
+                </a>
+                <p className="text-brand-text/60 text-sm mt-1">For general inquiries and support.</p>
+              </div>
+            )}
             <div>
               <h3 className="text-sm tracking-[0.2em] font-bold text-brand-accent uppercase mb-2">Business Hours</h3>
               <p className="text-brand-text/80">Monday - Friday: 9:00 AM - 6:00 PM (GMT)</p>
@@ -105,7 +125,7 @@ export default function ContactPage() {
               {opened && (
                 <p className="text-sm text-brand-text/80" role="status">
                   WhatsApp should now be open with your message. Tap <strong>Send</strong> there to reach us.{' '}
-                  <a href={whatsappLink(contactMessage(form))} target="_blank" rel="noopener noreferrer" className="text-brand-accent underline">
+                  <a href={buildWhatsAppUrl()} target="_blank" rel="noopener noreferrer" className="text-brand-accent underline">
                     Open it again
                   </a>
                 </p>

@@ -1,9 +1,16 @@
 'use client';
 
 import Link from 'next/link';
-import { Phone } from 'lucide-react';
+import { Mail, Phone } from 'lucide-react';
+import { useStoreSettings } from '@/src/context/StoreSettingsContext';
+import { formatPhoneDisplay, phoneHref } from '@/src/lib/contact';
+import { SITE_NAME } from '@/src/lib/site';
 
 export default function Footer() {
+  const { settings } = useStoreSettings();
+  const brand = settings.storeName || SITE_NAME;
+  const displayPhone = formatPhoneDisplay(settings.contactPhone);
+
   return (
     <footer className="bg-brand-bg text-brand-muted py-16 md:py-24 font-sans border-t border-brand-text/5 mt-auto">
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
@@ -32,14 +39,22 @@ export default function Footer() {
 
           {/* Brand Info */}
           <div className="lg:col-span-3">
-            <h3 className="text-brand-accent text-sm tracking-[0.15em] font-serif mb-4 uppercase">Slay By Humu</h3>
+            <h3 className="text-brand-accent text-sm tracking-[0.15em] font-serif mb-4 uppercase">{brand}</h3>
             <p className="text-sm leading-relaxed max-w-xs text-brand-text mb-4">
               Luxury raw hair and extensions crafted with artistry, worn with elegance.
             </p>
-            <a href="tel:0544886256" className="inline-flex items-center gap-2 text-sm text-brand-text/80 hover:text-brand-accent transition-colors">
-              <Phone className="w-4 h-4" />
-              <span>0544886256</span>
-            </a>
+            <div className="flex flex-col gap-2">
+              <a href={phoneHref(settings.contactPhone)} className="inline-flex items-center gap-2 text-sm text-brand-text/80 hover:text-brand-accent transition-colors">
+                <Phone className="w-4 h-4" />
+                <span>{displayPhone}</span>
+              </a>
+              {settings.contactEmail && (
+                <a href={`mailto:${settings.contactEmail}`} className="inline-flex items-center gap-2 text-sm text-brand-text/80 hover:text-brand-accent transition-colors">
+                  <Mail className="w-4 h-4" />
+                  <span>{settings.contactEmail}</span>
+                </a>
+              )}
+            </div>
           </div>
 
           {/* Links Grid */}
@@ -85,7 +100,7 @@ export default function Footer() {
         </div>
 
         <div className="mt-20 pt-8 border-t border-brand-text/5 flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-brand-muted">
-          <p>© 2026 Slay By Humu. All rights reserved.</p>
+          <p>© 2026 {brand}. All rights reserved.</p>
           <div className="flex flex-row flex-wrap justify-center md:justify-end items-center gap-2 md:gap-4">
             <p>Secured payment by Paystack</p>
             <p className="hidden md:block">•</p>

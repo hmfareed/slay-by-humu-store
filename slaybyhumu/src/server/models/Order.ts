@@ -39,6 +39,10 @@ export interface IOrder {
   _id: Types.ObjectId;
   user?: Types.ObjectId | null;
   items: IOrderItem[];
+  // Product items subtotal before delivery fee (optional for older orders)
+  subtotal?: number;
+  // Server-computed delivery fee for the order's region at checkout time
+  deliveryFee?: number;
   totalAmount: number;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
@@ -78,6 +82,8 @@ const orderSchema = new Schema<IOrder>(
         stockDeducted: { type: Boolean, default: false },
       },
     ],
+    subtotal: { type: Number },
+    deliveryFee: { type: Number, default: 0 },
     totalAmount: { type: Number, required: true },
     status: { type: String, enum: ORDER_STATUSES, default: 'pending' },
     paymentStatus: { type: String, enum: PAYMENT_STATUSES, default: 'unpaid' },

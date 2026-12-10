@@ -1,7 +1,13 @@
 import Link from 'next/link';
-import { whatsappLink } from '@/src/lib/contact';
+import { formatPhoneDisplay, whatsappLink } from '@/src/lib/contact';
+import { SITE_NAME } from '@/src/lib/site';
+import { getPublicStoreSettings } from '@/src/server/storeSettings';
 
-export default function RefundPolicyPage() {
+export default async function RefundPolicyPage() {
+  const settings = await getPublicStoreSettings();
+  const brand = settings.storeName || SITE_NAME;
+  const displayPhone = formatPhoneDisplay(settings.contactPhone);
+  const waHref = whatsappLink(undefined, settings.contactPhone);
   return (
     <div className="bg-brand-bg min-h-screen text-brand-text pt-32 pb-24 font-sans">
       <div className="max-w-4xl mx-auto px-6 lg:px-8">
@@ -10,7 +16,7 @@ export default function RefundPolicyPage() {
         
         <div className="space-y-8 text-brand-text/80 leading-relaxed">
           <p>
-            At <strong className="text-brand-accent">Slay By Humu</strong>, we take pride in the exceptional quality of our luxury hair extensions. We thoroughly inspect all orders before they are shipped to ensure they meet our rigorous standards. 
+            At <strong className="text-brand-accent">{brand}</strong>, we take pride in the exceptional quality of our luxury hair extensions. We thoroughly inspect all orders before they are shipped to ensure they meet our rigorous standards. 
           </p>
 
           <section>
@@ -38,7 +44,7 @@ export default function RefundPolicyPage() {
           <section>
             <h2 className="text-2xl font-serif mb-4 text-brand-text">3. How to Request a Return</h2>
             <p>
-              To start a return or exchange, message us on <a href={whatsappLink()} target="_blank" rel="noopener noreferrer" className="text-brand-accent hover:underline">WhatsApp (+233 54 488 6256)</a> or through our <Link href="/contact" className="text-brand-accent hover:underline">Contact</Link> page with your order number and a short description of the reason for the return. We may require photos to verify the condition of the product before approving a return authorization.
+              To start a return or exchange, message us on <a href={waHref} target="_blank" rel="noopener noreferrer" className="text-brand-accent hover:underline">WhatsApp ({displayPhone})</a> or through our <Link href="/contact" className="text-brand-accent hover:underline">Contact</Link> page with your order number and a short description of the reason for the return. We may require photos to verify the condition of the product before approving a return authorization.
             </p>
           </section>
 

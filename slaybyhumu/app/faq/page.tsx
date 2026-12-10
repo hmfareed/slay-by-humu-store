@@ -1,7 +1,13 @@
 import Link from 'next/link';
-import { whatsappLink } from '@/src/lib/contact';
+import { formatPhoneDisplay, whatsappLink } from '@/src/lib/contact';
+import { SITE_NAME } from '@/src/lib/site';
+import { getPublicStoreSettings } from '@/src/server/storeSettings';
 
-export default function FAQPage() {
+export default async function FAQPage() {
+  const settings = await getPublicStoreSettings();
+  const brand = settings.storeName || SITE_NAME;
+  const displayPhone = formatPhoneDisplay(settings.contactPhone);
+  const waHref = whatsappLink(undefined, settings.contactPhone);
   return (
     <div className="bg-brand-bg min-h-screen text-brand-text pt-32 pb-24 font-sans">
       <div className="max-w-4xl mx-auto px-6 lg:px-8">
@@ -32,7 +38,7 @@ export default function FAQPage() {
           <section>
             <h2 className="text-xl font-bold text-brand-accent mb-4">4. How long does the hair last?</h2>
             <p className="text-brand-text/80 leading-relaxed">
-              With proper care and maintenance, Slay By Humu hair can last up to 2-3 years or more. We recommend co-washing regularly, avoiding excessive heat without protectants, and wrapping your hair at night to maintain its quality.
+              With proper care and maintenance, {brand} hair can last up to 2-3 years or more. We recommend co-washing regularly, avoiding excessive heat without protectants, and wrapping your hair at night to maintain its quality.
             </p>
           </section>
 
@@ -46,7 +52,7 @@ export default function FAQPage() {
           <section>
             <h2 className="text-xl font-bold text-brand-accent mb-4">6. How can I contact customer support?</h2>
             <p className="text-brand-text/80 leading-relaxed">
-              The quickest way is <a href={whatsappLink()} target="_blank" rel="noopener noreferrer" className="text-brand-accent hover:underline">WhatsApp (+233 54 488 6256)</a>, or send us a message from our <Link href="/contact" className="text-brand-accent hover:underline">Contact</Link> page. Our customer support team is available Monday through Friday and typically responds within 24-48 hours.
+              The quickest way is <a href={waHref} target="_blank" rel="noopener noreferrer" className="text-brand-accent hover:underline">WhatsApp ({displayPhone})</a>, or send us a message from our <Link href="/contact" className="text-brand-accent hover:underline">Contact</Link> page. Our customer support team is available Monday through Friday and typically responds within 24-48 hours.
             </p>
           </section>
         </div>

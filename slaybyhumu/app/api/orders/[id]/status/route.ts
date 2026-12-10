@@ -43,7 +43,7 @@ export const PUT = handler<{ id: string }>(async (req, { id }) => {
         ? `Your order containing [${itemNames}] has been cancelled.`
         : `Great news! Your order containing [${itemNames}] has been marked as ${normalizedStatus}. We'll keep you posted on the progress.`;
 
-    await createNotification(order.user, title, message, 'order');
+    await createNotification(order.user, title, message, 'order', { settingKey: 'statusUpdate' });
   }
 
   return json({ message: `Order status updated to ${normalizedStatus}`, order: await Order.findById(id) });

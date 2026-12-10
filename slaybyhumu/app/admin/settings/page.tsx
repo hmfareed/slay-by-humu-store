@@ -1,113 +1,656 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useCallback, type KeyboardEvent } from 'react';
 import { API_URL } from '@/src/lib/api';
 import { useAuth } from '@/src/context/AuthContext';
-import { Store, Truck, CreditCard, Bell, Save, Check, Loader2, Plus, X, Shield } from 'lucide-react';
+import { useNotification } from '@/src/context/NotificationContext';
+import { useStoreSettings } from '@/src/context/StoreSettingsContext';
+import { GHANA_REGIONS, EMAIL_REGEX, isValidPhone } from '@/src/lib/checkout';
+import {
+  DEFAULT_CLOSED_MESSAGE,
+  DEFAULT_DELIVERY_REGIONS,
+  DEFAULT_STORE_SETTINGS,
+  type AdminStoreSettingsResponse,
+  type DeliveryRegionRate,
+  type PaystackStatus,
+  type SettingsChangeEntry,
+  type SettingsFieldChange,
+  type StoreNotificationsConfig,
+} from '@/src/lib/storeSettings';
+import {
+  Store,
+  Truck,
+  CreditCard,
+  Bell,
+  Save,
+  Loader2,
+  Shield,
+  History,
+  AlertTriangle,
+  CheckCircle2,
+  XCircle,
+  Lock,
+  RotateCcw,
+} from 'lucide-react';
 
-type SettingsTab = 'account' | 'store' | 'delivery' | 'payment' | 'notifications';
+type SettingsTab = 'store' | 'delivery' | 'payment' | 'notifications' | 'account' | 'history';
 
-const TABS: { id: SettingsTab; label: string; icon: any; emoji: string }[] = [
-  { id: 'account', label: 'Admin Security', icon: Shield, emoji: '🔐' },
-  { id: 'store', label: 'Storefront', icon: Store, emoji: '🏪' },
-  { id: 'delivery', label: 'Logistics & Regions', icon: Truck, emoji: '🚚' },
-  { id: 'payment', label: 'Payment Channels', icon: CreditCard, emoji: '💳' },
-  { id: 'notifications', label: 'Alert Preferences', icon: Bell, emoji: '🔔' },
+const TABS: { id: SettingsTab; label: string; shortLabel: string; icon: typeof Store }[] = [
+  { id: 'store', label: 'Storefront', shortLabel: 'Store', icon: Store },
+  { id: 'delivery', label: 'Delivery & Regions', shortLabel: 'Delivery', icon: Truck },
+  { id: 'payment', label: 'Payments', shortLabel: 'Payments', icon: CreditCard },
+  { id: 'notifications', label: 'Notifications', shortLabel: 'Alerts', icon: Bell },
+  { id: 'account', label: 'Admin Account', shortLabel: 'Account', icon: Shield },
+  { id: 'history', label: 'Change History', shortLabel: 'History', icon: History },
 ];
+
+type StoreFormState = {
+  storeName: string;
+  contactEmail: string;
+  contactPhone: string;
+  storeOpen: boolean;
+  closedMessage: string;
+};
+
+type RegionRowState = {
+  region: string;
+  enabled: boolean;
+  feeInput: string;
+};
+
+type DeliveryFormState = {
+  estimatedDeliveryTime: string;
+  regions: RegionRowState[];
+};
+
+type AdminProfileState = {
+  name: string;
+  email: string;
+};
+
+type SavingState = {
+  store: boolean;
+  delivery: boolean;
+  notifications: boolean;
+  profile: boolean;
+  password: boolean;
+};
+
+function buildRegionRows(enabledRegions: DeliveryRegionRate[]): RegionRowState[] {
+  const byName = new Map(enabledRegions.map((r) => [r.region, r.fee]));
+  return GHANA_REGIONS.map((region) => {
+    const fee = byName.get(region);
+    return {
+      region,
+      enabled: fee !== undefined,
+      feeInput: fee !== undefined ? String(fee) : '0',
+    };
+  });
+}
+
+function serializeDelivery(form: DeliveryFormState): {
+  estimatedDeliveryTime: string;
+  deliveryRegions: DeliveryRegionRate[];
+} {
+  return {
+    estimatedDeliveryTime: form.estimatedDeliveryTime.trim(),
+    deliveryRegions: form.regions
+      .filter((r) => r.enabled)
+      .map((r) => {
+        const parsed = Number(r.feeInput);
+        return {
+          region: r.region,
+          fee: Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 100) / 100 : 0,
+        };
+      }),
+  };
+}
+
+function slugify(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+}
+
+function formatChangeSummary(change: SettingsFieldChange): string {
+  switch (change.field) {
+    case 'storeOpen':
+      return change.to ? 'Opened store (checkout resumed)' : 'Paused store (checkout closed)';
+    case 'closedMessage':
+      return `Updated closed message`;
+    case 'storeName':
+      return `Store name: "${String(change.from ?? '')}" → "${String(change.to ?? '')}"`;
+    case 'contactEmail':
+      return `Contact email: "${String(change.from || 'none')}" → "${String(change.to || 'none')}"`;
+    case 'contactPhone':
+      return `WhatsApp / phone: "${String(change.from ?? '')}" → "${String(change.to ?? '')}"`;
+    case 'estimatedDeliveryTime':
+      return `Estimated delivery: "${String(change.from || 'none')}" → "${String(change.to || 'none')}"`;
+    case 'notifications.newOrder':
+      return `Admin new-order alerts: ${change.to ? 'Enabled' : 'Disabled'}`;
+    case 'notifications.statusUpdate':
+      return `Customer status-update alerts: ${change.to ? 'Enabled' : 'Disabled'}`;
+    case 'deliveryRegions': {
+      const prev = Array.isArray(change.from) ? (change.from as DeliveryRegionRate[]) : [];
+      const next = Array.isArray(change.to) ? (change.to as DeliveryRegionRate[]) : [];
+      const prevMap = new Map(prev.map((r) => [r.region, r.fee]));
+      const nextMap = new Map(next.map((r) => [r.region, r.fee]));
+      const notes: string[] = [];
+      for (const [region, fee] of nextMap) {
+        if (!prevMap.has(region)) {
+          notes.push(`Added ${region} (₵${Number(fee).toFixed(2)})`);
+        } else if (prevMap.get(region) !== fee) {
+          notes.push(`${region}: ₵${Number(prevMap.get(region)).toFixed(2)} → ₵${Number(fee).toFixed(2)}`);
+        }
+      }
+      for (const region of prevMap.keys()) {
+        if (!nextMap.has(region)) notes.push(`Removed ${region}`);
+      }
+      return notes.length > 0 ? `Delivery fees/regions: ${notes.join('; ')}` : 'Updated delivery regions';
+    }
+    default:
+      return `Updated ${change.field}`;
+  }
+}
+
+function AccessibleSwitch({
+  id,
+  checked,
+  onChange,
+  labelledBy,
+  ariaLabel,
+  disabled,
+}: {
+  id?: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  labelledBy?: string;
+  ariaLabel?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      id={id}
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-labelledby={labelledBy}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A059] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#121212] disabled:opacity-50 disabled:cursor-not-allowed ${
+        checked ? 'bg-[#C5A059]' : 'bg-zinc-300 dark:bg-zinc-700'
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+          checked ? 'translate-x-[22px]' : 'translate-x-[2px]'
+        }`}
+      />
+    </button>
+  );
+}
 
 export default function AdminSettingsPage() {
   const { refreshUser } = useAuth();
-  const [activeTab, setActiveTab] = useState<SettingsTab>('account');
+  const { showNotification } = useNotification();
+  const { refreshSettings: refreshPublicSettings } = useStoreSettings();
+
+  const [activeTab, setActiveTab] = useState<SettingsTab>('store');
+  const [pendingTab, setPendingTab] = useState<SettingsTab | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [loadError, setLoadError] = useState('');
 
-  // Account state
-  const [adminName, setAdminName] = useState('');
-  const [adminEmail, setAdminEmail] = useState('');
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [passwordMsg, setPasswordMsg] = useState('');
-
-  // Store settings state
-  const [settings, setSettings] = useState<any>({
-    storeName: '',
-    currency: 'GHS',
-    currencySymbol: '₵',
-    contactEmail: '',
-    contactPhone: '',
-    deliveryFee: 0,
-    deliveryRegions: [],
-    estimatedDeliveryTime: '',
-    paymentMethods: [],
-    notifications: { newOrder: true, statusUpdate: true },
+  // Independent loading state per section
+  const [saving, setSaving] = useState<SavingState>({
+    store: false,
+    delivery: false,
+    notifications: false,
+    profile: false,
+    password: false,
   });
 
-  const [newRegion, setNewRegion] = useState('');
+  // Saved snapshots (for dirty tracking and discard)
+  const [savedStore, setSavedStore] = useState<StoreFormState>({
+    storeName: DEFAULT_STORE_SETTINGS.storeName,
+    contactEmail: DEFAULT_STORE_SETTINGS.contactEmail,
+    contactPhone: DEFAULT_STORE_SETTINGS.contactPhone,
+    storeOpen: DEFAULT_STORE_SETTINGS.storeOpen,
+    closedMessage: DEFAULT_STORE_SETTINGS.closedMessage,
+  });
+  const [savedDelivery, setSavedDelivery] = useState<DeliveryFormState>({
+    estimatedDeliveryTime: DEFAULT_STORE_SETTINGS.estimatedDeliveryTime,
+    regions: buildRegionRows(DEFAULT_DELIVERY_REGIONS),
+  });
+  const [savedNotifications, setSavedNotifications] = useState<StoreNotificationsConfig>({
+    ...DEFAULT_STORE_SETTINGS.notifications,
+  });
+  const [savedProfile, setSavedProfile] = useState<AdminProfileState>({ name: '', email: '' });
 
-  // Fetch admin profile
-  useEffect(() => {
-    const fetchProfile = async () => {
-      try {
-        const res = await fetch(`${API_URL}/users/me`);
-        const data = await res.json();
-        if (res.ok) {
-          setAdminName(data.name);
-          setAdminEmail(data.email);
-        }
-      } catch (error) {
-        console.error(error);
-      }
+  // Editable section forms
+  const [storeForm, setStoreForm] = useState<StoreFormState>(savedStore);
+  const [deliveryForm, setDeliveryForm] = useState<DeliveryFormState>(savedDelivery);
+  const [bulkFeeInput, setBulkFeeInput] = useState('');
+  const [notificationsForm, setNotificationsForm] = useState<StoreNotificationsConfig>(savedNotifications);
+
+  // Admin account & password state
+  const [profileForm, setProfileForm] = useState<AdminProfileState>({ name: '', email: '' });
+  const [emailConfirmPassword, setEmailConfirmPassword] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+
+  // Read-only metadata from server
+  const [paystackStatus, setPaystackStatus] = useState<PaystackStatus>({ connected: false, mode: 'unconfigured' });
+  const [changeHistory, setChangeHistory] = useState<SettingsChangeEntry[]>([]);
+
+  const applyServerSettings = useCallback((data: AdminStoreSettingsResponse) => {
+    const nextStore: StoreFormState = {
+      storeName: data.storeName ?? DEFAULT_STORE_SETTINGS.storeName,
+      contactEmail: data.contactEmail ?? '',
+      contactPhone: data.contactPhone ?? DEFAULT_STORE_SETTINGS.contactPhone,
+      storeOpen: typeof data.storeOpen === 'boolean' ? data.storeOpen : true,
+      closedMessage: data.closedMessage || DEFAULT_CLOSED_MESSAGE,
     };
-    fetchProfile();
+    const nextDelivery: DeliveryFormState = {
+      estimatedDeliveryTime: data.estimatedDeliveryTime ?? '',
+      regions: buildRegionRows(
+        Array.isArray(data.deliveryRegions) && data.deliveryRegions.length > 0
+          ? data.deliveryRegions
+          : DEFAULT_DELIVERY_REGIONS,
+      ),
+    };
+    const nextNotifications: StoreNotificationsConfig = {
+      newOrder: data.notifications?.newOrder ?? true,
+      statusUpdate: data.notifications?.statusUpdate ?? true,
+    };
+
+    setSavedStore(nextStore);
+    setStoreForm(nextStore);
+    setSavedDelivery(nextDelivery);
+    setDeliveryForm(nextDelivery);
+    setSavedNotifications(nextNotifications);
+    setNotificationsForm(nextNotifications);
+    setPaystackStatus(data.paystackStatus ?? { connected: false, mode: 'unconfigured' });
+    setChangeHistory(Array.isArray(data.changeHistory) ? data.changeHistory : []);
   }, []);
 
-  // Fetch store settings
+  const fetchAllData = useCallback(async () => {
+    const [settingsRes, profileRes] = await Promise.all([
+      fetch(`${API_URL}/admin/settings`, { cache: 'no-store' }),
+      fetch(`${API_URL}/users/me`, { cache: 'no-store' }),
+    ]);
+
+    if (!settingsRes.ok) {
+      const err = await settingsRes.json().catch(() => null);
+      throw new Error(err?.message || 'Failed to load store settings');
+    }
+    const settingsData: AdminStoreSettingsResponse = await settingsRes.json();
+    const profileData = profileRes.ok ? await profileRes.json() : null;
+    return { settingsData, profileData };
+  }, []);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const { settingsData, profileData } = await fetchAllData();
+      applyServerSettings(settingsData);
+      if (profileData) {
+        const nextProfile = {
+          name: profileData.name || '',
+          email: profileData.email || '',
+        };
+        setSavedProfile(nextProfile);
+        setProfileForm(nextProfile);
+      }
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Unable to load settings';
+      setLoadError(msg);
+      showNotification(msg, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchAllData, applyServerSettings, showNotification]);
+
   useEffect(() => {
-    const fetchSettings = async () => {
-      setLoading(true);
+    let cancelled = false;
+    (async () => {
       try {
-        const res = await fetch(`${API_URL}/admin/settings`);
-        const data = await res.json();
-        if (res.ok) {
-          setSettings(data);
+        const { settingsData, profileData } = await fetchAllData();
+        if (cancelled) return;
+        applyServerSettings(settingsData);
+        if (profileData) {
+          const nextProfile = {
+            name: profileData.name || '',
+            email: profileData.email || '',
+          };
+          setSavedProfile(nextProfile);
+          setProfileForm(nextProfile);
         }
       } catch (error) {
-        console.error(error);
+        if (cancelled) return;
+        const msg = error instanceof Error ? error.message : 'Unable to load settings';
+        setLoadError(msg);
+        showNotification(msg, 'error');
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
+    })();
+    return () => {
+      cancelled = true;
     };
-    fetchSettings();
-  }, []);
+  }, [fetchAllData, applyServerSettings, showNotification]);
+
+  // Dirty flags per section
+  const isStoreDirty = useMemo(
+    () =>
+      storeForm.storeName !== savedStore.storeName ||
+      storeForm.contactEmail !== savedStore.contactEmail ||
+      storeForm.contactPhone !== savedStore.contactPhone ||
+      storeForm.storeOpen !== savedStore.storeOpen ||
+      storeForm.closedMessage !== savedStore.closedMessage,
+    [storeForm, savedStore],
+  );
+
+  const isDeliveryDirty = useMemo(
+    () =>
+      deliveryForm.estimatedDeliveryTime !== savedDelivery.estimatedDeliveryTime ||
+      deliveryForm.regions.some(
+        (r, i) =>
+          r.enabled !== savedDelivery.regions[i]?.enabled ||
+          r.feeInput !== savedDelivery.regions[i]?.feeInput,
+      ),
+    [deliveryForm, savedDelivery],
+  );
+
+  const isNotificationsDirty = useMemo(
+    () =>
+      notificationsForm.newOrder !== savedNotifications.newOrder ||
+      notificationsForm.statusUpdate !== savedNotifications.statusUpdate,
+    [notificationsForm, savedNotifications],
+  );
+
+  const emailChanged =
+    profileForm.email.trim().toLowerCase() !== savedProfile.email.trim().toLowerCase();
+
+  const isAccountDirty = useMemo(
+    () =>
+      profileForm.name !== savedProfile.name ||
+      emailChanged ||
+      emailConfirmPassword.length > 0 ||
+      currentPassword.length > 0 ||
+      newPassword.length > 0 ||
+      confirmPassword.length > 0,
+    [profileForm.name, savedProfile.name, emailChanged, emailConfirmPassword, currentPassword, newPassword, confirmPassword],
+  );
+
+  const dirtyByTab: Record<SettingsTab, boolean> = useMemo(
+    () => ({
+      store: isStoreDirty,
+      delivery: isDeliveryDirty,
+      payment: false,
+      notifications: isNotificationsDirty,
+      account: isAccountDirty,
+      history: false,
+    }),
+    [isStoreDirty, isDeliveryDirty, isNotificationsDirty, isAccountDirty],
+  );
+
+  const hasAnyUnsaved = Object.values(dirtyByTab).some(Boolean);
+
+  // Warn before browser refresh / tab close when unsaved changes exist
+  useEffect(() => {
+    if (!hasAnyUnsaved) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasAnyUnsaved]);
+
+  // Close confirm dialog on Escape
+  useEffect(() => {
+    if (!pendingTab) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') setPendingTab(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pendingTab]);
+
+  const discardTabChanges = (tab: SettingsTab) => {
+    if (tab === 'store') setStoreForm(savedStore);
+    else if (tab === 'delivery') setDeliveryForm(savedDelivery);
+    else if (tab === 'notifications') setNotificationsForm(savedNotifications);
+    else if (tab === 'account') {
+      setProfileForm(savedProfile);
+      setEmailConfirmPassword('');
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    }
+  };
+
+  const handleSelectTab = (next: SettingsTab) => {
+    if (next === activeTab) return;
+    if (dirtyByTab[activeTab]) {
+      setPendingTab(next);
+      return;
+    }
+    setActiveTab(next);
+  };
+
+  const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') {
+      return;
+    }
+    e.preventDefault();
+    const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+    const nextIndex = (index + delta + TABS.length) % TABS.length;
+    const nextTab = TABS[nextIndex];
+    handleSelectTab(nextTab.id);
+    document.getElementById(`settings-tab-${nextTab.id}`)?.focus();
+  };
+
+  // ── Section save handlers ───────────────────────────────────────────────
+
+  const handleSaveStore = async () => {
+    const storeName = storeForm.storeName.trim();
+    const contactEmail = storeForm.contactEmail.trim().toLowerCase();
+    const contactPhone = storeForm.contactPhone.trim();
+    const closedMessage = storeForm.closedMessage.trim();
+
+    if (!storeName) {
+      showNotification('Store name is required', 'error');
+      return;
+    }
+    if (contactEmail && !EMAIL_REGEX.test(contactEmail)) {
+      showNotification('Please enter a valid contact email address', 'error');
+      return;
+    }
+    if (!contactPhone || !isValidPhone(contactPhone)) {
+      showNotification('Please enter a valid WhatsApp / contact phone number', 'error');
+      return;
+    }
+
+    setSaving((s) => ({ ...s, store: true }));
+    try {
+      const res = await fetch(`${API_URL}/admin/settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          storeName,
+          contactEmail,
+          contactPhone,
+          storeOpen: storeForm.storeOpen,
+          closedMessage: closedMessage || DEFAULT_CLOSED_MESSAGE,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showNotification(data.message || 'Failed to save storefront settings', 'error');
+        return;
+      }
+      const nextStore: StoreFormState = {
+        storeName: data.storeName,
+        contactEmail: data.contactEmail,
+        contactPhone: data.contactPhone,
+        storeOpen: data.storeOpen,
+        closedMessage: data.closedMessage,
+      };
+      setSavedStore(nextStore);
+      setStoreForm(nextStore);
+      setChangeHistory(data.changeHistory ?? []);
+      await refreshPublicSettings();
+      showNotification('Storefront settings saved', 'success');
+    } catch {
+      showNotification('Network error while saving storefront settings', 'error');
+    } finally {
+      setSaving((s) => ({ ...s, store: false }));
+    }
+  };
+
+  const handleSaveDelivery = async () => {
+    const enabledRows = deliveryForm.regions.filter((r) => r.enabled);
+    if (enabledRows.length === 0) {
+      showNotification('Enable at least one delivery region', 'error');
+      return;
+    }
+    for (const row of enabledRows) {
+      if (row.feeInput.trim() === '') {
+        showNotification(`Enter a delivery fee for ${row.region} (use 0 for free)`, 'error');
+        return;
+      }
+      const num = Number(row.feeInput);
+      if (!Number.isFinite(num) || num < 0) {
+        showNotification(`Delivery fee for ${row.region} must be 0 or greater`, 'error');
+        return;
+      }
+    }
+
+    const payload = serializeDelivery(deliveryForm);
+    setSaving((s) => ({ ...s, delivery: true }));
+    try {
+      const res = await fetch(`${API_URL}/admin/settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showNotification(data.message || 'Failed to save delivery settings', 'error');
+        return;
+      }
+      const nextDelivery: DeliveryFormState = {
+        estimatedDeliveryTime: data.estimatedDeliveryTime ?? '',
+        regions: buildRegionRows(data.deliveryRegions ?? []),
+      };
+      setSavedDelivery(nextDelivery);
+      setDeliveryForm(nextDelivery);
+      setChangeHistory(data.changeHistory ?? []);
+      await refreshPublicSettings();
+      showNotification('Delivery regions and fees saved', 'success');
+    } catch {
+      showNotification('Network error while saving delivery settings', 'error');
+    } finally {
+      setSaving((s) => ({ ...s, delivery: false }));
+    }
+  };
+
+  const handleSaveNotifications = async () => {
+    setSaving((s) => ({ ...s, notifications: true }));
+    try {
+      const res = await fetch(`${API_URL}/admin/settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notifications: notificationsForm }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showNotification(data.message || 'Failed to save notification settings', 'error');
+        return;
+      }
+      const nextNotif: StoreNotificationsConfig = {
+        newOrder: data.notifications?.newOrder ?? true,
+        statusUpdate: data.notifications?.statusUpdate ?? true,
+      };
+      setSavedNotifications(nextNotif);
+      setNotificationsForm(nextNotif);
+      setChangeHistory(data.changeHistory ?? []);
+      showNotification('Notification preferences saved', 'success');
+    } catch {
+      showNotification('Network error while saving notification preferences', 'error');
+    } finally {
+      setSaving((s) => ({ ...s, notifications: false }));
+    }
+  };
 
   const handleSaveProfile = async () => {
-    setSaving(true);
+    const trimmedName = profileForm.name.trim();
+    const trimmedEmail = profileForm.email.trim().toLowerCase();
+
+    if (!trimmedName) {
+      showNotification('Full name is required', 'error');
+      return;
+    }
+    if (!trimmedEmail || !EMAIL_REGEX.test(trimmedEmail)) {
+      showNotification('Please provide a valid email address', 'error');
+      return;
+    }
+    if (emailChanged && !emailConfirmPassword) {
+      showNotification('Enter your current password to confirm the email change', 'error');
+      return;
+    }
+
+    setSaving((s) => ({ ...s, profile: true }));
     try {
       const res = await fetch(`${API_URL}/users/me`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: adminName, email: adminEmail }),
+        body: JSON.stringify({
+          name: trimmedName,
+          email: trimmedEmail,
+          ...(emailChanged ? { currentPassword: emailConfirmPassword } : {}),
+        }),
       });
-      if (res.ok) {
-        // Show the new name and email everywhere straight away
-        await refreshUser();
-        flashSaved();
+      const data = await res.json();
+      if (!res.ok) {
+        showNotification(data.message || 'Failed to update admin profile', 'error');
+        return;
       }
-    } catch (error) {
-      console.error(error);
+      const nextProfile = { name: data.name || trimmedName, email: data.email || trimmedEmail };
+      setSavedProfile(nextProfile);
+      setProfileForm(nextProfile);
+      setEmailConfirmPassword('');
+      await refreshUser();
+      showNotification('Admin profile updated', 'success');
+    } catch {
+      showNotification('Network error while updating profile', 'error');
     } finally {
-      setSaving(false);
+      setSaving((s) => ({ ...s, profile: false }));
     }
   };
 
   const handleChangePassword = async () => {
-    if (!currentPassword || !newPassword) {
-      setPasswordMsg('Both current and new password are required');
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      showNotification('Fill in your current, new, and confirmation password', 'error');
       return;
     }
-    setSaving(true);
-    setPasswordMsg('');
+    if (newPassword.length < 8) {
+      showNotification('New password must be at least 8 characters', 'error');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      showNotification('New password and confirmation do not match', 'error');
+      return;
+    }
+    if (newPassword === currentPassword) {
+      showNotification('Choose a new password different from your current one', 'error');
+      return;
+    }
+
+    setSaving((s) => ({ ...s, password: true }));
     try {
       const res = await fetch(`${API_URL}/users/me/password`, {
         method: 'PUT',
@@ -115,364 +658,929 @@ export default function AdminSettingsPage() {
         body: JSON.stringify({ currentPassword, newPassword }),
       });
       const data = await res.json();
-      if (res.ok) {
-        setPasswordMsg('✅ Password updated successfully');
-        setCurrentPassword('');
-        setNewPassword('');
-      } else {
-        setPasswordMsg(data.message || 'Failed to update password');
+      if (!res.ok) {
+        showNotification(data.message || 'Failed to update password', 'error');
+        return;
       }
-    } catch (error) {
-      setPasswordMsg('Error updating password');
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      showNotification('Password updated successfully', 'success');
+    } catch {
+      showNotification('Network error while updating password', 'error');
     } finally {
-      setSaving(false);
+      setSaving((s) => ({ ...s, password: false }));
     }
   };
 
-  const handleSaveSettings = async () => {
-    setSaving(true);
-    try {
-      const res = await fetch(`${API_URL}/admin/settings`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settings),
-      });
-      if (res.ok) {
-        flashSaved();
-      }
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setSaving(false);
+  // Delivery region helpers
+  const enabledCount = deliveryForm.regions.filter((r) => r.enabled).length;
+
+  const toggleRegion = (regionName: string, enabled: boolean) => {
+    setDeliveryForm((prev) => ({
+      ...prev,
+      regions: prev.regions.map((r) => (r.region === regionName ? { ...r, enabled } : r)),
+    }));
+  };
+
+  const updateRegionFee = (regionName: string, feeInput: string) => {
+    setDeliveryForm((prev) => ({
+      ...prev,
+      regions: prev.regions.map((r) => (r.region === regionName ? { ...r, feeInput } : r)),
+    }));
+  };
+
+  const applyBulkFee = () => {
+    const parsed = Number(bulkFeeInput);
+    if (bulkFeeInput.trim() === '' || !Number.isFinite(parsed) || parsed < 0) {
+      showNotification('Enter a valid non-negative fee to apply', 'error');
+      return;
     }
+    const formatted = String(Math.round(parsed * 100) / 100);
+    setDeliveryForm((prev) => ({
+      ...prev,
+      regions: prev.regions.map((r) => (r.enabled ? { ...r, feeInput: formatted } : r)),
+    }));
+    showNotification(`Applied ₵${Number(formatted).toFixed(2)} to ${enabledCount} enabled regions`, 'info');
   };
 
-  const flashSaved = () => {
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+  const enableAllRegions = () => {
+    setDeliveryForm((prev) => ({
+      ...prev,
+      regions: prev.regions.map((r) => ({ ...r, enabled: true })),
+    }));
   };
 
-  const addRegion = () => {
-    if (newRegion.trim() && !settings.deliveryRegions?.includes(newRegion.trim())) {
-      setSettings({ ...settings, deliveryRegions: [...(settings.deliveryRegions || []), newRegion.trim()] });
-      setNewRegion('');
-    }
-  };
-
-  const removeRegion = (region: string) => {
-    setSettings({ ...settings, deliveryRegions: settings.deliveryRegions.filter((r: string) => r !== region) });
-  };
-
-  const togglePaymentMethod = (index: number) => {
-    const updated = [...settings.paymentMethods];
-    updated[index].enabled = !updated[index].enabled;
-    setSettings({ ...settings, paymentMethods: updated });
-  };
-
-  const inputClass = "w-full px-4 py-2.5 bg-zinc-50/80 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40 focus:border-[#C5A059]/60 text-zinc-900 dark:text-white text-sm transition-all";
-  const labelClass = "block text-xs font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-300 mb-2";
+  const inputClass =
+    'w-full px-4 py-2.5 bg-zinc-50/80 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40 focus:border-[#C5A059]/60 text-zinc-900 dark:text-white text-sm transition-all disabled:opacity-50';
+  const labelClass =
+    'block text-xs font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-300 mb-2';
 
   return (
-    <div className="space-y-8 pb-12">
-      <div>
-        <h1 className="font-serif text-3xl font-semibold tracking-tight text-zinc-900 dark:text-white">
-          Platform Configuration
-        </h1>
-        <p className="text-zinc-500 dark:text-zinc-400 text-sm mt-1">
-          Storefront parameters, dispatch territories, payment switches, and credentials.
-        </p>
+    <div className="space-y-6 md:space-y-8 pb-12">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h1 className="font-serif text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-900 dark:text-white">
+            Store Settings
+          </h1>
+          <p className="text-zinc-500 dark:text-zinc-400 text-sm mt-1">
+            Manage storefront details, delivery fees per region, store availability, alerts, and admin credentials.
+          </p>
+        </div>
+
+        {/* Live status badge */}
+        {!loading && !loadError && (
+          <div
+            className={`self-start sm:self-auto inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold border ${
+              savedStore.storeOpen
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20'
+                : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${savedStore.storeOpen ? 'bg-emerald-500' : 'bg-amber-500'}`}
+              aria-hidden="true"
+            />
+            {savedStore.storeOpen ? 'Store Open' : 'Checkout Paused'}
+          </div>
+        )}
       </div>
 
-      <div className="flex flex-col lg:flex-row gap-8">
-        {/* Sidebar Tabs */}
-        <div className="lg:w-64 flex-shrink-0">
-          <div className="bg-white dark:bg-[#121212] border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-2 shadow-sm lg:sticky lg:top-28">
-            <nav className="space-y-1">
-              {TABS.map((tab) => {
+      {loadError && (
+        <div
+          role="alert"
+          className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 p-4 flex items-center justify-between gap-4"
+        >
+          <p className="text-sm text-rose-700 dark:text-rose-300">{loadError}</p>
+          <button
+            type="button"
+            onClick={loadAll}
+            className="shrink-0 px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold uppercase tracking-wider hover:bg-rose-700 transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      <div className="flex flex-col lg:flex-row gap-6 lg:gap-8">
+        {/* Responsive Tabs: horizontal scrollable pills on mobile, sticky sidebar on desktop */}
+        <div className="lg:w-64 shrink-0">
+          <div className="bg-white dark:bg-[#121212] border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-2 shadow-sm lg:sticky lg:top-8">
+            <div
+              role="tablist"
+              aria-label="Store settings sections"
+              className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible pb-0.5 lg:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {TABS.map((tab, index) => {
                 const isSelected = activeTab === tab.id;
+                const isDirty = dirtyByTab[tab.id];
+                const Icon = tab.icon;
                 return (
                   <button
                     key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all relative ${
+                    id={`settings-tab-${tab.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    aria-controls={`settings-panel-${tab.id}`}
+                    onClick={() => handleSelectTab(tab.id)}
+                    onKeyDown={(e) => handleTabKeyDown(e, index)}
+                    className={`shrink-0 lg:w-full min-h-[44px] flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A059] ${
                       isSelected
                         ? 'bg-zinc-900 text-white dark:bg-zinc-800 shadow-sm'
                         : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-white'
                     }`}
                   >
                     {isSelected && (
-                      <span className="absolute left-0 top-2 bottom-2 w-1 bg-[#C5A059] rounded-r-full" />
+                      <span
+                        aria-hidden="true"
+                        className="hidden lg:block absolute left-0 top-2 bottom-2 w-1 bg-[#C5A059] rounded-r-full"
+                      />
                     )}
-                    <span className="text-sm">{tab.emoji}</span>
-                    <span>{tab.label}</span>
+                    <span className="flex items-center gap-2.5 whitespace-nowrap">
+                      <Icon
+                        size={15}
+                        className={isSelected ? 'text-[#C5A059]' : 'text-zinc-400'}
+                        aria-hidden="true"
+                      />
+                      <span className="sm:hidden">{tab.shortLabel}</span>
+                      <span className="hidden sm:inline">{tab.label}</span>
+                    </span>
+                    {isDirty && (
+                      <span
+                        title="Unsaved changes"
+                        aria-label="Unsaved changes"
+                        className="w-2 h-2 rounded-full bg-amber-400 shrink-0"
+                      />
+                    )}
                   </button>
                 );
               })}
-            </nav>
+            </div>
           </div>
         </div>
 
         {/* Content Area */}
         <div className="flex-1 min-w-0">
           <div className="bg-white dark:bg-[#121212] border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden">
-
-            {/* Account Tab */}
-            {activeTab === 'account' && (
-              <div className="p-6 md:p-8 space-y-8">
-                <div>
-                  <h2 className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-1">Administrative Profile</h2>
-                  <p className="text-xs text-zinc-500">Update verified contact coordinates for this administrator seat.</p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <div>
-                    <label className={labelClass}>Full Legal Name</label>
-                    <input value={adminName} onChange={(e) => setAdminName(e.target.value)} className={inputClass} />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Administrative Email</label>
-                    <input type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} className={inputClass} />
-                  </div>
-                </div>
-                <button 
-                  onClick={handleSaveProfile} 
-                  disabled={saving} 
-                  className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#C5A059] hover:bg-[#b08d4b] text-white rounded-xl font-semibold text-xs uppercase tracking-wider active:scale-[0.98] transition-all disabled:opacity-50 shadow-sm"
-                >
-                  {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} Save Credentials
-                </button>
-
-                <hr className="border-zinc-100 dark:border-zinc-800/60" />
-
-                <div>
-                  <h3 className="font-serif text-lg font-bold text-zinc-900 dark:text-white mb-1">Access Passcode</h3>
-                  <p className="text-xs text-zinc-500 mb-4">Rotate your session password regularly for atelier security.</p>
-                  {passwordMsg && (
-                    <div className={`p-3 rounded-xl text-xs mb-4 font-medium ${passwordMsg.includes('✅') ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20' : 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-400 border border-rose-200 dark:border-rose-500/20'}`}>
-                      {passwordMsg}
-                    </div>
-                  )}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                    <div>
-                      <label className={labelClass}>Current Password</label>
-                      <input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className={inputClass} />
-                    </div>
-                    <div>
-                      <label className={labelClass}>New Secure Password</label>
-                      <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className={inputClass} />
-                    </div>
-                  </div>
-                  <button 
-                    onClick={handleChangePassword} 
-                    disabled={saving} 
-                    className="mt-4 inline-flex items-center gap-2 px-6 py-2.5 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 rounded-xl font-semibold text-xs uppercase tracking-wider hover:border-[#C5A059] hover:text-[#C5A059] active:scale-[0.98] transition-all disabled:opacity-50"
+            {loading ? (
+              <div className="p-8 md:p-12 flex flex-col items-center justify-center gap-3 text-zinc-500">
+                <Loader2 size={24} className="animate-spin text-[#C5A059]" />
+                <p className="text-xs uppercase tracking-widest font-medium">Loading store settings…</p>
+              </div>
+            ) : (
+              <>
+                {/* Storefront Tab */}
+                {activeTab === 'store' && (
+                  <section
+                    id="settings-panel-store"
+                    role="tabpanel"
+                    aria-labelledby="settings-tab-store"
+                    className="p-5 sm:p-6 md:p-8 space-y-8"
                   >
-                    {saving ? <Loader2 size={15} className="animate-spin" /> : <Shield size={15} />} Rotate Passcode
-                  </button>
-                </div>
-              </div>
-            )}
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <h2 className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-1">
+                          Storefront Profile &amp; Availability
+                        </h2>
+                        <p className="text-xs text-zinc-500">
+                          Shown in the footer, contact page, WhatsApp links, and search previews.
+                        </p>
+                      </div>
+                      {isStoreDirty && (
+                        <span className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                          Unsaved
+                        </span>
+                      )}
+                    </div>
 
-            {/* Store Tab */}
-            {activeTab === 'store' && (
-              <div className="p-6 md:p-8 space-y-8">
-                <div>
-                  <h2 className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-1">Storefront Identity</h2>
-                  <p className="text-xs text-zinc-500">Configure public atelier credentials, contact numbers, and currency.</p>
-                </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                      <div className="md:col-span-2">
+                        <label htmlFor="store-name" className={labelClass}>
+                          Store Name
+                        </label>
+                        <input
+                          id="store-name"
+                          type="text"
+                          maxLength={100}
+                          value={storeForm.storeName}
+                          onChange={(e) => setStoreForm((f) => ({ ...f, storeName: e.target.value }))}
+                          className={inputClass}
+                          placeholder="Slay by Humu"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="contact-phone" className={labelClass}>
+                          WhatsApp / Contact Number
+                        </label>
+                        <input
+                          id="contact-phone"
+                          type="tel"
+                          maxLength={30}
+                          value={storeForm.contactPhone}
+                          onChange={(e) => setStoreForm((f) => ({ ...f, contactPhone: e.target.value }))}
+                          className={inputClass + ' font-mono'}
+                          placeholder="+233 54 488 6256"
+                        />
+                        <p className="text-[11px] text-zinc-500 mt-1.5">
+                          Used for WhatsApp buttons, contact form, and footer phone link.
+                        </p>
+                      </div>
+                      <div>
+                        <label htmlFor="contact-email" className={labelClass}>
+                          Contact Email <span className="font-normal text-zinc-400 normal-case">(optional)</span>
+                        </label>
+                        <input
+                          id="contact-email"
+                          type="email"
+                          maxLength={254}
+                          value={storeForm.contactEmail}
+                          onChange={(e) => setStoreForm((f) => ({ ...f, contactEmail: e.target.value }))}
+                          className={inputClass}
+                          placeholder="hello@slaybyhumu.store"
+                        />
+                      </div>
+                    </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <div>
-                    <label className={labelClass}>Brand Name</label>
-                    <input value={settings.storeName} onChange={(e) => setSettings({ ...settings, storeName: e.target.value })} className={inputClass} />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Base Operating Currency</label>
-                    <select value={settings.currency} onChange={(e) => setSettings({ ...settings, currency: e.target.value })} className={inputClass + ' font-mono'}>
-                      <option value="GHS">GHS (Ghanaian Cedi - ₵)</option>
-                      <option value="USD">USD (US Dollar - $)</option>
-                      <option value="NGN">NGN (Nigerian Naira - ₦)</option>
-                      <option value="GBP">GBP (British Pound - £)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className={labelClass}>Client Inquiries Email</label>
-                    <input type="email" value={settings.contactEmail} onChange={(e) => setSettings({ ...settings, contactEmail: e.target.value })} className={inputClass} />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Client Inquiries Hotline</label>
-                    <input value={settings.contactPhone} onChange={(e) => setSettings({ ...settings, contactPhone: e.target.value })} className={inputClass + ' font-mono'} />
-                  </div>
-                </div>
+                    <hr className="border-zinc-100 dark:border-zinc-800/60" />
 
-                <button 
-                  onClick={handleSaveSettings} 
-                  disabled={saving} 
-                  className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#C5A059] hover:bg-[#b08d4b] text-white rounded-xl font-semibold text-xs uppercase tracking-wider active:scale-[0.98] transition-all disabled:opacity-50 shadow-sm"
-                >
-                  {saved ? <><Check size={15} /> Saved Successfully</> : saving ? <><Loader2 size={15} className="animate-spin" /> Saving...</> : <><Save size={15} /> Save Changes</>}
-                </button>
-              </div>
-            )}
+                    {/* Store Open Switch */}
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-4 bg-zinc-50/80 dark:bg-zinc-900/60 rounded-xl p-4 border border-zinc-200/70 dark:border-zinc-800/60">
+                        <div>
+                          <p id="store-open-label" className="font-semibold text-zinc-900 dark:text-white text-sm">
+                            Accept New Orders (Store Open)
+                          </p>
+                          <p className="text-xs text-zinc-500 mt-0.5">
+                            Turn off to pause checkout during holidays, restocks, or maintenance. Shoppers can still browse.
+                          </p>
+                        </div>
+                        <AccessibleSwitch
+                          id="store-open-switch"
+                          checked={storeForm.storeOpen}
+                          onChange={(checked) => setStoreForm((f) => ({ ...f, storeOpen: checked }))}
+                          labelledBy="store-open-label"
+                        />
+                      </div>
 
-            {/* Delivery Tab */}
-            {activeTab === 'delivery' && (
-              <div className="p-6 md:p-8 space-y-8">
-                <div>
-                  <h2 className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-1">Fulfillment & Courier Logistics</h2>
-                  <p className="text-xs text-zinc-500">Configure base shipping fees, supported courier destinations, and timelines.</p>
-                </div>
+                      <div>
+                        <label htmlFor="closed-message" className={labelClass}>
+                          Paused Checkout Message
+                        </label>
+                        <textarea
+                          id="closed-message"
+                          rows={3}
+                          maxLength={500}
+                          value={storeForm.closedMessage}
+                          onChange={(e) => setStoreForm((f) => ({ ...f, closedMessage: e.target.value }))}
+                          className={inputClass + ' resize-none'}
+                          placeholder={DEFAULT_CLOSED_MESSAGE}
+                        />
+                        <p className="text-[11px] text-zinc-500 mt-1.5">
+                          Shown in the cart and checkout page whenever the store is paused.
+                        </p>
+                      </div>
+                    </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <div>
-                    <label className={labelClass}>Base Dispatch Fee (₵)</label>
-                    <input 
-                      type="number" 
-                      value={settings.deliveryFee} 
-                      onChange={(e) => setSettings({ ...settings, deliveryFee: parseFloat(e.target.value) || 0 })} 
-                      className={inputClass + ' font-mono tabular-nums'} 
-                    />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Estimated Transit Window</label>
-                    <input value={settings.estimatedDeliveryTime} onChange={(e) => setSettings({ ...settings, estimatedDeliveryTime: e.target.value })} placeholder="e.g. 24-48 hours (Accra), 3-5 days (Worldwide)" className={inputClass} />
-                  </div>
-                </div>
-
-                <div>
-                  <label className={labelClass}>Authorized Delivery Zones</label>
-                  <div className="flex flex-wrap gap-2 mb-3">
-                    {settings.deliveryRegions?.map((region: string) => (
-                      <span key={region} className="flex items-center gap-1.5 px-3 py-1 bg-[#C5A059]/10 text-[#C5A059] border border-[#C5A059]/30 rounded-full text-xs font-semibold">
-                        {region}
-                        <button onClick={() => removeRegion(region)} className="hover:text-rose-500 transition-colors">
-                          <X size={12} />
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleSaveStore}
+                        disabled={saving.store || !isStoreDirty}
+                        className="inline-flex items-center gap-2 px-6 py-2.5 min-h-[44px] bg-[#C5A059] hover:bg-[#b08d4b] text-white rounded-xl font-semibold text-xs uppercase tracking-wider active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                      >
+                        {saving.store ? (
+                          <>
+                            <Loader2 size={15} className="animate-spin" /> Saving…
+                          </>
+                        ) : (
+                          <>
+                            <Save size={15} /> Save Storefront
+                          </>
+                        )}
+                      </button>
+                      {isStoreDirty && (
+                        <button
+                          type="button"
+                          onClick={() => discardTabChanges('store')}
+                          disabled={saving.store}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                        >
+                          <RotateCcw size={14} /> Reset
                         </button>
-                      </span>
-                    ))}
-                  </div>
-                  <div className="flex gap-2">
-                    <input
-                      value={newRegion}
-                      onChange={(e) => setNewRegion(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && addRegion()}
-                      placeholder="Add dispatch territory (e.g. Greater Accra, Kumasi, Takoradi)..."
-                      className={inputClass + ' flex-1'}
-                    />
-                    <button 
-                      onClick={addRegion} 
-                      className="px-4 py-2.5 bg-zinc-900 text-white dark:bg-zinc-800 hover:text-[#C5A059] active:scale-95 rounded-xl transition-all"
-                    >
-                      <Plus size={16} />
-                    </button>
-                  </div>
-                </div>
+                      )}
+                    </div>
+                  </section>
+                )}
 
-                <button 
-                  onClick={handleSaveSettings} 
-                  disabled={saving} 
-                  className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#C5A059] hover:bg-[#b08d4b] text-white rounded-xl font-semibold text-xs uppercase tracking-wider active:scale-[0.98] transition-all disabled:opacity-50 shadow-sm"
-                >
-                  {saved ? <><Check size={15} /> Saved Successfully</> : saving ? <><Loader2 size={15} className="animate-spin" /> Saving...</> : <><Save size={15} /> Save Changes</>}
-                </button>
-              </div>
-            )}
+                {/* Delivery & Regions Tab */}
+                {activeTab === 'delivery' && (
+                  <section
+                    id="settings-panel-delivery"
+                    role="tabpanel"
+                    aria-labelledby="settings-tab-delivery"
+                    className="p-5 sm:p-6 md:p-8 space-y-6"
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <h2 className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-1">
+                          Delivery Regions &amp; Fees
+                        </h2>
+                        <p className="text-xs text-zinc-500">
+                          Choose which Ghanaian regions you deliver to and set a fee for each. Applied automatically at checkout; existing orders are untouched.
+                        </p>
+                      </div>
+                      {isDeliveryDirty && (
+                        <span className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                          Unsaved
+                        </span>
+                      )}
+                    </div>
 
-            {/* Payment Tab */}
-            {activeTab === 'payment' && (
-              <div className="p-6 md:p-8 space-y-8">
-                <div>
-                  <h2 className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-1">Payment Gateways</h2>
-                  <p className="text-xs text-zinc-500">Toggle enabled checkout gateways for clients.</p>
-                </div>
+                    <div>
+                      <label htmlFor="estimated-delivery-time" className={labelClass}>
+                        Estimated Delivery Window
+                      </label>
+                      <input
+                        id="estimated-delivery-time"
+                        type="text"
+                        maxLength={120}
+                        value={deliveryForm.estimatedDeliveryTime}
+                        onChange={(e) =>
+                          setDeliveryForm((f) => ({ ...f, estimatedDeliveryTime: e.target.value }))
+                        }
+                        placeholder="e.g. 24-48 hours (Accra), 2-4 business days (other regions)"
+                        className={inputClass}
+                      />
+                    </div>
 
-                <div className="space-y-3">
-                  {settings.paymentMethods?.length > 0 ? settings.paymentMethods.map((method: any, index: number) => (
-                    <div key={index} className="flex items-center justify-between bg-zinc-50/80 dark:bg-zinc-900/60 rounded-xl p-4 border border-zinc-100 dark:border-zinc-800/60">
-                      <div className="flex items-center gap-3.5">
-                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${method.enabled ? 'bg-[#C5A059]/10 text-[#C5A059]' : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-400'}`}>
-                          <CreditCard size={18} />
+                    {/* Bulk helpers */}
+                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 bg-zinc-50/80 dark:bg-zinc-900/60 border border-zinc-200/70 dark:border-zinc-800/60 rounded-xl p-4">
+                      <div>
+                        <p className="text-xs font-semibold text-zinc-900 dark:text-white">
+                          {enabledCount} of {GHANA_REGIONS.length} regions enabled
+                        </p>
+                        <button
+                          type="button"
+                          onClick={enableAllRegions}
+                          className="text-xs text-[#C5A059] hover:underline mt-1 font-medium"
+                        >
+                          Enable all regions
+                        </button>
+                      </div>
+                      <div className="flex items-end gap-2">
+                        <div>
+                          <label htmlFor="bulk-delivery-fee" className="block text-[11px] font-medium text-zinc-500 mb-1">
+                            Set same fee for enabled (₵)
+                          </label>
+                          <input
+                            id="bulk-delivery-fee"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={bulkFeeInput}
+                            onChange={(e) => setBulkFeeInput(e.target.value)}
+                            placeholder="e.g. 35"
+                            className="w-32 px-3 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-sm font-mono tabular-nums text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={applyBulkFee}
+                          className="px-3.5 py-2 min-h-[38px] rounded-lg bg-zinc-900 dark:bg-zinc-800 text-white text-xs font-semibold hover:text-[#C5A059] transition-colors"
+                        >
+                          Apply
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Region rows */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {deliveryForm.regions.map((row) => {
+                        const slug = slugify(row.region);
+                        const labelId = `region-label-${slug}`;
+                        const feeId = `region-fee-${slug}`;
+                        return (
+                          <div
+                            key={row.region}
+                            className={`flex items-center justify-between gap-3 rounded-xl px-4 py-3 border transition-colors ${
+                              row.enabled
+                                ? 'bg-zinc-50/80 dark:bg-zinc-900/60 border-zinc-200/80 dark:border-zinc-800/80'
+                                : 'bg-zinc-50/30 dark:bg-zinc-950/30 border-zinc-100 dark:border-zinc-800/40 opacity-70'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <AccessibleSwitch
+                                checked={row.enabled}
+                                onChange={(checked) => toggleRegion(row.region, checked)}
+                                labelledBy={labelId}
+                              />
+                              <span
+                                id={labelId}
+                                className="text-sm font-medium text-zinc-900 dark:text-white truncate"
+                              >
+                                {row.region}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <label htmlFor={feeId} className="sr-only">
+                                Delivery fee for {row.region} in Ghana Cedis
+                              </label>
+                              <span className="text-xs font-mono text-zinc-400" aria-hidden="true">
+                                ₵
+                              </span>
+                              <input
+                                id={feeId}
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                disabled={!row.enabled}
+                                value={row.feeInput}
+                                onChange={(e) => updateRegionFee(row.region, e.target.value)}
+                                className="w-24 px-2.5 py-1.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-sm font-mono tabular-nums text-right text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40 disabled:opacity-40"
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 pt-2">
+                      <button
+                        type="button"
+                        onClick={handleSaveDelivery}
+                        disabled={saving.delivery || !isDeliveryDirty}
+                        className="inline-flex items-center gap-2 px-6 py-2.5 min-h-[44px] bg-[#C5A059] hover:bg-[#b08d4b] text-white rounded-xl font-semibold text-xs uppercase tracking-wider active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                      >
+                        {saving.delivery ? (
+                          <>
+                            <Loader2 size={15} className="animate-spin" /> Saving…
+                          </>
+                        ) : (
+                          <>
+                            <Save size={15} /> Save Delivery Settings
+                          </>
+                        )}
+                      </button>
+                      {isDeliveryDirty && (
+                        <button
+                          type="button"
+                          onClick={() => discardTabChanges('delivery')}
+                          disabled={saving.delivery}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                        >
+                          <RotateCcw size={14} /> Reset
+                        </button>
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                {/* Payments Tab (Read-Only Paystack Status) */}
+                {activeTab === 'payment' && (
+                  <section
+                    id="settings-panel-payment"
+                    role="tabpanel"
+                    aria-labelledby="settings-tab-payment"
+                    className="p-5 sm:p-6 md:p-8 space-y-6"
+                  >
+                    <div>
+                      <h2 className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-1">
+                        Payment Gateway
+                      </h2>
+                      <p className="text-xs text-zinc-500">
+                        Checkout processes payments exclusively through Paystack in Ghanaian Cedis (GHS).
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/80 dark:bg-zinc-900/60 p-5 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3.5">
+                          <div className="w-11 h-11 rounded-xl bg-[#C5A059]/10 text-[#C5A059] flex items-center justify-center">
+                            <CreditCard size={20} />
+                          </div>
+                          <div>
+                            <p className="font-semibold text-zinc-900 dark:text-white text-sm">Paystack</p>
+                            <p className="text-xs text-zinc-500">Mobile Money &amp; Card payments via Paystack Checkout</p>
+                          </div>
+                        </div>
+
+                        {paystackStatus.connected ? (
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
+                              paystackStatus.mode === 'live'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20'
+                                : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20'
+                            }`}
+                          >
+                            <CheckCircle2 size={14} />
+                            {paystackStatus.mode === 'live' ? 'Connected · Live Mode' : 'Connected · Test Mode'}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-500/10 dark:text-rose-400 dark:border-rose-500/20">
+                            <XCircle size={14} />
+                            Not Configured
+                          </span>
+                        )}
+                      </div>
+
+                      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-zinc-200/70 dark:border-zinc-800/70 text-xs">
+                        <div>
+                          <dt className="text-zinc-500 uppercase tracking-wider font-semibold text-[10px]">
+                            Settlement Currency
+                          </dt>
+                          <dd className="mt-1 font-mono font-semibold text-zinc-900 dark:text-white">
+                            GHS (₵) — Ghana Cedis
+                          </dd>
                         </div>
                         <div>
-                          <p className="font-semibold text-zinc-900 dark:text-white text-sm">{method.name}</p>
-                          <p className="text-xs text-zinc-500">{method.enabled ? 'Active at checkout' : 'Disabled'}</p>
+                          <dt className="text-zinc-500 uppercase tracking-wider font-semibold text-[10px]">
+                            Transaction Fee Pass-Through
+                          </dt>
+                          <dd className="mt-1 font-medium text-zinc-900 dark:text-white">
+                            1.95% added to checkout total
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
+
+                    <div className="flex items-start gap-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200/60 dark:border-zinc-800/60 p-4 text-xs text-zinc-600 dark:text-zinc-400">
+                      <Lock size={15} className="shrink-0 mt-0.5 text-[#C5A059]" />
+                      <p>
+                        Paystack keys are managed securely through server environment variables (
+                        <code className="font-mono text-zinc-800 dark:text-zinc-200">PAYSTACK_SECRET_KEY</code>) and are
+                        never stored in the database or sent to the browser.
+                      </p>
+                    </div>
+                  </section>
+                )}
+
+                {/* Notifications Tab */}
+                {activeTab === 'notifications' && (
+                  <section
+                    id="settings-panel-notifications"
+                    role="tabpanel"
+                    aria-labelledby="settings-tab-notifications"
+                    className="p-5 sm:p-6 md:p-8 space-y-8"
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <h2 className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-1">
+                          In-App Notifications
+                        </h2>
+                        <p className="text-xs text-zinc-500">
+                          Control which automated in-app alerts are generated during order events.
+                        </p>
+                      </div>
+                      {isNotificationsDirty && (
+                        <span className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                          Unsaved
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-4 bg-zinc-50/80 dark:bg-zinc-900/60 rounded-xl p-4 border border-zinc-200/70 dark:border-zinc-800/60">
+                        <div>
+                          <p id="notif-new-order-label" className="font-semibold text-zinc-900 dark:text-white text-sm">
+                            New Order Alerts (Admins)
+                          </p>
+                          <p className="text-xs text-zinc-500 mt-0.5">
+                            Send an in-app notification to active administrators whenever a customer places a new order.
+                          </p>
+                        </div>
+                        <AccessibleSwitch
+                          id="notif-new-order"
+                          checked={notificationsForm.newOrder}
+                          onChange={(checked) =>
+                            setNotificationsForm((prev) => ({ ...prev, newOrder: checked }))
+                          }
+                          labelledBy="notif-new-order-label"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4 bg-zinc-50/80 dark:bg-zinc-900/60 rounded-xl p-4 border border-zinc-200/70 dark:border-zinc-800/60">
+                        <div>
+                          <p id="notif-status-update-label" className="font-semibold text-zinc-900 dark:text-white text-sm">
+                            Order Status Updates (Customers)
+                          </p>
+                          <p className="text-xs text-zinc-500 mt-0.5">
+                            Send an in-app notification to signed-in customers when an admin changes their order status.
+                          </p>
+                        </div>
+                        <AccessibleSwitch
+                          id="notif-status-update"
+                          checked={notificationsForm.statusUpdate}
+                          onChange={(checked) =>
+                            setNotificationsForm((prev) => ({ ...prev, statusUpdate: checked }))
+                          }
+                          labelledBy="notif-status-update-label"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleSaveNotifications}
+                        disabled={saving.notifications || !isNotificationsDirty}
+                        className="inline-flex items-center gap-2 px-6 py-2.5 min-h-[44px] bg-[#C5A059] hover:bg-[#b08d4b] text-white rounded-xl font-semibold text-xs uppercase tracking-wider active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                      >
+                        {saving.notifications ? (
+                          <>
+                            <Loader2 size={15} className="animate-spin" /> Saving…
+                          </>
+                        ) : (
+                          <>
+                            <Save size={15} /> Save Notifications
+                          </>
+                        )}
+                      </button>
+                      {isNotificationsDirty && (
+                        <button
+                          type="button"
+                          onClick={() => discardTabChanges('notifications')}
+                          disabled={saving.notifications}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                        >
+                          <RotateCcw size={14} /> Reset
+                        </button>
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                {/* Admin Account Tab */}
+                {activeTab === 'account' && (
+                  <section
+                    id="settings-panel-account"
+                    role="tabpanel"
+                    aria-labelledby="settings-tab-account"
+                    className="p-5 sm:p-6 md:p-8 space-y-8"
+                  >
+                    {/* Profile subsection */}
+                    <div className="space-y-5">
+                      <div>
+                        <h2 className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-1">
+                          Admin Profile
+                        </h2>
+                        <p className="text-xs text-zinc-500">
+                          Update your name or sign-in email. Changing your email requires your current password.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div>
+                          <label htmlFor="admin-name" className={labelClass}>
+                            Full Name
+                          </label>
+                          <input
+                            id="admin-name"
+                            type="text"
+                            autoComplete="name"
+                            maxLength={100}
+                            value={profileForm.name}
+                            onChange={(e) => setProfileForm((p) => ({ ...p, name: e.target.value }))}
+                            className={inputClass}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="admin-email" className={labelClass}>
+                            Admin Email
+                          </label>
+                          <input
+                            id="admin-email"
+                            type="email"
+                            autoComplete="email"
+                            maxLength={254}
+                            value={profileForm.email}
+                            onChange={(e) => setProfileForm((p) => ({ ...p, email: e.target.value }))}
+                            className={inputClass}
+                          />
+                        </div>
+                        {emailChanged && (
+                          <div className="md:col-span-2">
+                            <label htmlFor="email-confirm-password" className={labelClass}>
+                              Current Password <span className="text-rose-500">*</span>
+                            </label>
+                            <input
+                              id="email-confirm-password"
+                              type="password"
+                              autoComplete="current-password"
+                              value={emailConfirmPassword}
+                              onChange={(e) => setEmailConfirmPassword(e.target.value)}
+                              placeholder="Enter your current password to confirm email change"
+                              className={inputClass}
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleSaveProfile}
+                        disabled={saving.profile || (profileForm.name === savedProfile.name && !emailChanged)}
+                        className="inline-flex items-center gap-2 px-6 py-2.5 min-h-[44px] bg-[#C5A059] hover:bg-[#b08d4b] text-white rounded-xl font-semibold text-xs uppercase tracking-wider active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                      >
+                        {saving.profile ? (
+                          <>
+                            <Loader2 size={15} className="animate-spin" /> Saving…
+                          </>
+                        ) : (
+                          <>
+                            <Save size={15} /> Save Profile
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <hr className="border-zinc-100 dark:border-zinc-800/60" />
+
+                    {/* Password subsection */}
+                    <div className="space-y-5">
+                      <div>
+                        <h3 className="font-serif text-lg font-bold text-zinc-900 dark:text-white mb-1">
+                          Change Password
+                        </h3>
+                        <p className="text-xs text-zinc-500">
+                          Must be at least 8 characters. Updating your password signs out your other devices.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                        <div>
+                          <label htmlFor="current-password" className={labelClass}>
+                            Current Password
+                          </label>
+                          <input
+                            id="current-password"
+                            type="password"
+                            autoComplete="current-password"
+                            value={currentPassword}
+                            onChange={(e) => setCurrentPassword(e.target.value)}
+                            className={inputClass}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="new-password" className={labelClass}>
+                            New Password
+                          </label>
+                          <input
+                            id="new-password"
+                            type="password"
+                            autoComplete="new-password"
+                            minLength={8}
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                            placeholder="Min. 8 characters"
+                            className={inputClass}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="confirm-password" className={labelClass}>
+                            Confirm New Password
+                          </label>
+                          <input
+                            id="confirm-password"
+                            type="password"
+                            autoComplete="new-password"
+                            minLength={8}
+                            value={confirmPassword}
+                            onChange={(e) => setConfirmPassword(e.target.value)}
+                            placeholder="Re-enter new password"
+                            className={inputClass}
+                          />
                         </div>
                       </div>
+
                       <button
-                        onClick={() => togglePaymentMethod(index)}
-                        className={`relative w-11 h-6 rounded-full transition-colors ${method.enabled ? 'bg-[#C5A059]' : 'bg-zinc-300 dark:bg-zinc-700'}`}
+                        type="button"
+                        onClick={handleChangePassword}
+                        disabled={saving.password || (!currentPassword && !newPassword && !confirmPassword)}
+                        className="inline-flex items-center gap-2 px-6 py-2.5 min-h-[44px] border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 rounded-xl font-semibold text-xs uppercase tracking-wider hover:border-[#C5A059] hover:text-[#C5A059] active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <div 
-                          className="absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform"
-                          style={{ transform: method.enabled ? 'translateX(22px)' : 'translateX(2px)' }}
-                        />
+                        {saving.password ? (
+                          <>
+                            <Loader2 size={15} className="animate-spin" /> Updating…
+                          </>
+                        ) : (
+                          <>
+                            <Shield size={15} /> Update Password
+                          </>
+                        )}
                       </button>
                     </div>
-                  )) : (
-                    <p className="text-zinc-500 text-xs text-center py-8">No payment methods configured.</p>
-                  )}
-                </div>
+                  </section>
+                )}
 
-                <button 
-                  onClick={handleSaveSettings} 
-                  disabled={saving} 
-                  className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#C5A059] hover:bg-[#b08d4b] text-white rounded-xl font-semibold text-xs uppercase tracking-wider active:scale-[0.98] transition-all disabled:opacity-50 shadow-sm"
-                >
-                  {saved ? <><Check size={15} /> Saved Successfully</> : saving ? <><Loader2 size={15} className="animate-spin" /> Saving...</> : <><Save size={15} /> Save Changes</>}
-                </button>
-              </div>
-            )}
+                {/* Change History Tab */}
+                {activeTab === 'history' && (
+                  <section
+                    id="settings-panel-history"
+                    role="tabpanel"
+                    aria-labelledby="settings-tab-history"
+                    className="p-5 sm:p-6 md:p-8 space-y-6"
+                  >
+                    <div>
+                      <h2 className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-1">
+                        Settings Change History
+                      </h2>
+                      <p className="text-xs text-zinc-500">
+                        Audit log of recent storefront, delivery fee, availability, and notification changes.
+                      </p>
+                    </div>
 
-            {/* Notifications Tab */}
-            {activeTab === 'notifications' && (
-              <div className="p-6 md:p-8 space-y-8">
-                <div>
-                  <h2 className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-1">Automated Notifications</h2>
-                  <p className="text-xs text-zinc-500">Configure email and push triggers for customer lifecycle events.</p>
-                </div>
-
-                <div className="space-y-3">
-                  {[
-                    { key: 'newOrder', label: 'Client Transaction Alerts', desc: 'Notify administrator immediately when new order is finalized.' },
-                    { key: 'statusUpdate', label: 'Order Status Dispatch', desc: 'Send automated email/SMS to client when order is marked shipped or delivered.' },
-                  ].map((item) => (
-                    <div key={item.key} className="flex items-center justify-between bg-zinc-50/80 dark:bg-zinc-900/60 rounded-xl p-4 border border-zinc-100 dark:border-zinc-800/60">
-                      <div>
-                        <p className="font-semibold text-zinc-900 dark:text-white text-sm">{item.label}</p>
-                        <p className="text-xs text-zinc-500 mt-0.5">{item.desc}</p>
+                    {changeHistory.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 p-8 text-center text-xs text-zinc-500">
+                        No changes recorded yet. Updates to store settings will appear here.
                       </div>
-                      <button
-                        onClick={() => setSettings({
-                          ...settings,
-                          notifications: {
-                            ...settings.notifications,
-                            [item.key]: !settings.notifications?.[item.key],
-                          }
-                        })}
-                        className={`relative w-11 h-6 rounded-full transition-colors ${settings.notifications?.[item.key] ? 'bg-[#C5A059]' : 'bg-zinc-300 dark:bg-zinc-700'}`}
-                      >
-                        <div 
-                          className="absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform"
-                          style={{ transform: settings.notifications?.[item.key] ? 'translateX(22px)' : 'translateX(2px)' }}
-                        />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-
-                <button 
-                  onClick={handleSaveSettings} 
-                  disabled={saving} 
-                  className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#C5A059] hover:bg-[#b08d4b] text-white rounded-xl font-semibold text-xs uppercase tracking-wider active:scale-[0.98] transition-all disabled:opacity-50 shadow-sm"
-                >
-                  {saved ? <><Check size={15} /> Saved Successfully</> : saving ? <><Loader2 size={15} className="animate-spin" /> Saving...</> : <><Save size={15} /> Save Changes</>}
-                </button>
-              </div>
+                    ) : (
+                      <ol className="space-y-3">
+                        {changeHistory.map((entry, idx) => (
+                          <li
+                            key={`${entry.changedAt}-${idx}`}
+                            className="rounded-xl border border-zinc-200/70 dark:border-zinc-800/70 bg-zinc-50/70 dark:bg-zinc-900/50 p-4 space-y-2"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <span className="font-semibold text-zinc-900 dark:text-white">
+                                {entry.changedByName || 'Admin'}
+                              </span>
+                              <time
+                                dateTime={entry.changedAt}
+                                className="font-mono text-[11px] text-zinc-500"
+                              >
+                                {new Date(entry.changedAt).toLocaleString(undefined, {
+                                  dateStyle: 'medium',
+                                  timeStyle: 'short',
+                                })}
+                              </time>
+                            </div>
+                            <ul className="list-disc pl-5 space-y-1 text-xs text-zinc-600 dark:text-zinc-300">
+                              {entry.changes.map((c, i) => (
+                                <li key={`${c.field}-${i}`}>{formatChangeSummary(c)}</li>
+                              ))}
+                            </ul>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </section>
+                )}
+              </>
             )}
-
           </div>
         </div>
       </div>
+
+      {/* Unsaved Changes Tab-Switch Confirmation Modal */}
+      {pendingTab && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="unsaved-dialog-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+        >
+          <div className="bg-white dark:bg-[#161616] border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
+                <AlertTriangle size={20} />
+              </div>
+              <div>
+                <h3
+                  id="unsaved-dialog-title"
+                  className="font-serif text-lg font-bold text-zinc-900 dark:text-white"
+                >
+                  Unsaved changes
+                </h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+                  You have unsaved changes in this section. If you switch tabs now, those changes will be discarded.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPendingTab(null)}
+                className="px-4 py-2 min-h-[40px] rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+              >
+                Stay Here
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  discardTabChanges(activeTab);
+                  setActiveTab(pendingTab);
+                  setPendingTab(null);
+                }}
+                className="px-4 py-2 min-h-[40px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold uppercase tracking-wider transition-colors"
+              >
+                Discard &amp; Switch
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

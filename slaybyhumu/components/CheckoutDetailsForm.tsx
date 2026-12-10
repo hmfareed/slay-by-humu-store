@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CHECKOUT_LIMITS, GHANA_REGIONS, matchRegion, type CheckoutErrors, type CheckoutField } from '@/src/lib/checkout';
+import { findRegionRate, type DeliveryRegionRate } from '@/src/lib/storeSettings';
 
 export type CheckoutFormValues = Record<CheckoutField, string>;
 
@@ -23,6 +24,7 @@ type Props = {
   onSelectAddress: (id: string) => void;
   saveToProfile: boolean;
   onSaveToProfileChange: (value: boolean) => void;
+  allowedRegions?: DeliveryRegionRate[];
 };
 
 type Suggestion = {
@@ -107,7 +109,12 @@ export default function CheckoutDetailsForm({
   onSelectAddress,
   saveToProfile,
   onSaveToProfileChange,
+  allowedRegions,
 }: Props) {
+  const regionOptions: DeliveryRegionRate[] =
+    allowedRegions && allowedRegions.length > 0
+      ? allowedRegions
+      : GHANA_REGIONS.map((region) => ({ region, fee: 0 }));
   // Address suggestions (OpenStreetMap, Ghana only), debounced while typing
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -140,7 +147,8 @@ export default function CheckoutDetailsForm({
 
   const selectSuggestion = (s: Suggestion) => {
     const city = s.address?.city || s.address?.town || s.address?.village || s.address?.state_district || '';
-    const region = matchRegion(s.address?.state);
+    const matched = matchRegion(s.address?.state);
+    const region = matched && findRegionRate(regionOptions, matched) ? matched : '';
     onPatch({ address: s.display_name, ...(city ? { city } : {}), ...(region ? { region } : {}) });
     setShowSuggestions(false);
     setSuggestions([]);
@@ -259,15 +267,16 @@ export default function CheckoutDetailsForm({
             <div className="relative">
               <select
                 {...fieldProps('region')}
+                value={findRegionRate(regionOptions, values.region)?.region ?? ''}
                 autoComplete="address-level1"
-                className={`${inputClass(errors.region)} bg-brand-bg appearance-none pr-10 ${values.region ? '' : 'text-brand-muted'}`}
+                className={`${inputClass(errors.region)} bg-brand-bg appearance-none pr-10 ${findRegionRate(regionOptions, values.region) ? '' : 'text-brand-muted'}`}
                 onChange={(e) => onChange('region', e.target.value)}
                 disabled={disabled}
               >
                 <option value="">Select region</option>
-                {GHANA_REGIONS.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
+                {regionOptions.map((r) => (
+                  <option key={r.region} value={r.region}>
+                    {r.region} — {r.fee > 0 ? `₵${r.fee.toFixed(2)}` : 'Free'}
                   </option>
                 ))}
               </select>
