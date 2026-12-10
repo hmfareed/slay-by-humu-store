@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -16,15 +16,19 @@ import {
   Bell,
   Search,
   MessageSquare,
+  Star,
   TriangleAlert
 } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
+
+const emptySubscribe = () => () => {};
 
 const sidebarLinks = [
   { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
   { name: 'Products', href: '/admin/products', icon: ShoppingBag },
   { name: 'Orders', href: '/admin/orders', icon: ShoppingCart },
   { name: 'Customers', href: '/admin/customers', icon: Users },
+  { name: 'Reviews', href: '/admin/reviews', icon: Star },
   { name: 'Messages', href: '/admin/messages', icon: MessageSquare },
   { name: 'Errors', href: '/admin/errors', icon: TriangleAlert },
   { name: 'Settings', href: '/admin/settings', icon: Settings },
@@ -55,8 +59,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }, []);
 
   // The admin pages are hidden from non-admins here; every admin API route
-  // also checks the role on the server.
-  const isAdmin = !isLoading && user?.role === 'admin';
+  // also checks the role on the server. Wait for hydration before reading the
+  // browser-cached session so SSR HTML and the first client render match.
+  const isHydrated = useSyncExternalStore(emptySubscribe, () => true, () => false);
+  const isAdmin = isHydrated && !isLoading && user?.role === 'admin';
 
   useEffect(() => {
     if (isLoading) return;
