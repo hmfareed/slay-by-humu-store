@@ -1,6 +1,6 @@
 import { handler, json, fail, readForm } from '@/src/server/http';
 import { publicUser, requireUser } from '@/src/server/auth';
-import { uploadImage } from '@/src/server/cloudinary';
+import { deleteImages, uploadImage } from '@/src/server/cloudinary';
 import { User } from '@/src/server/models';
 
 // PUT /api/users/me/avatar — upload a profile picture (multipart field "avatar")
@@ -12,6 +12,7 @@ export const PUT = handler(async (req) => {
   const user = await User.findById(authUser.id);
   if (!user) return fail(404, 'User not found');
 
+  const previousAvatar = user.avatar;
   user.avatar = await uploadImage(files[0], {
     folder: 'slaybyhumu_avatars',
     width: 400,
@@ -19,6 +20,27 @@ export const PUT = handler(async (req) => {
     crop: 'fill',
   });
   await user.save();
+
+  if (previousAvatar && previousAvatar !== user.avatar) {
+    await deleteImages([previousAvatar]);
+  }
+
+  return json(publicUser(user));
+});
+
+// DELETE /api/users/me/avatar — remove the signed-in user's profile picture
+export const DELETE = handler(async (req) => {
+  const authUser = await requireUser(req);
+  const user = await User.findById(authUser.id);
+  if (!user) return fail(404, 'User not found');
+
+  const previousAvatar = user.avatar;
+  user.avatar = '';
+  await user.save();
+
+  if (previousAvatar) {
+    await deleteImages([previousAvatar]);
+  }
 
   return json(publicUser(user));
 });
