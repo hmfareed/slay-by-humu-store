@@ -33,6 +33,8 @@ interface Order {
   orderNumber?: string;
   items: { product: any; quantity: number; price: number }[];
   shippingAddress: { address: string; city: string; region?: string; country: string; postalCode?: string; phoneNumber?: string; deliveryInstructions?: string };
+  subtotal?: number;
+  deliveryFee?: number;
   totalAmount: number;
   status: string;
   paymentStatus: string;
@@ -754,11 +756,27 @@ function AdminOrdersContent() {
                       </div>
                     ))}
                   </div>
-                  <div className="mt-4 pt-4 border-t border-zinc-200 dark:border-zinc-800 flex justify-between items-center">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Total Payable</span>
-                    <span className="font-serif text-2xl font-bold text-zinc-900 dark:text-white tabular-nums">
-                      ₵{Number(selectedOrder.totalAmount || 0).toLocaleString()}
-                    </span>
+                  <div className="mt-4 pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
+                    {!!selectedOrder.deliveryFee && (
+                      <>
+                        <div className="flex justify-between items-center text-xs text-zinc-500">
+                          <span>Items Subtotal</span>
+                          <span className="font-mono tabular-nums">
+                            ₵{Number(selectedOrder.subtotal ?? Math.max(0, selectedOrder.totalAmount - selectedOrder.deliveryFee)).toLocaleString()}
+                          </span>
+                        </div>
+                        <div className="flex justify-between items-center text-xs text-zinc-500">
+                          <span>Delivery Fee</span>
+                          <span className="font-mono tabular-nums">₵{Number(selectedOrder.deliveryFee).toLocaleString()}</span>
+                        </div>
+                      </>
+                    )}
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Total Payable</span>
+                      <span className="font-serif text-2xl font-bold text-zinc-900 dark:text-white tabular-nums">
+                        ₵{Number(selectedOrder.totalAmount || 0).toLocaleString()}
+                      </span>
+                    </div>
                   </div>
                 </div>
 

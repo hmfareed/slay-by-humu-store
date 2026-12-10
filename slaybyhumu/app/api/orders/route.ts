@@ -6,6 +6,9 @@ import { buildOrderItems } from '@/src/server/orders';
 import { generateAccessToken, generateOrderNumber, hashToken } from '@/src/server/orderAccess';
 import { orderSnapshot, resolveCheckout, saveCheckoutToProfile, type ProfileSaveResult } from '@/src/server/checkout';
 import { firstError } from '@/src/lib/checkout';
+import { findRegionRate, DEFAULT_CLOSED_MESSAGE } from '@/src/lib/storeSettings';
+import { getStoreSettings } from '@/src/server/storeSettings';
+import { notifyAdmins } from '@/src/server/notifications';
 import { recordError } from '@/src/server/errorLog';
 
 const createOrderLimiter = rateLimit({ name: 'order-create', windowMs: 15 * 60 * 1000, max: 20, message: 'Too many orders from this device. Please try again later.' });
@@ -28,11 +31,30 @@ export const POST = handler(async (req) => {
   const { items } = body;
 
   try {
+    // Store settings are the server source of truth for store-open status, allowed regions, and delivery fees
+    const storeSettings = await getStoreSettings();
+    if (!storeSettings.storeOpen) {
+      return json(
+        {
+          message: storeSettings.closedMessage || DEFAULT_CLOSED_MESSAGE,
+          storeClosed: true,
+        },
+        503,
+      );
+    }
+
     // Same rules as the checkout page. Signed-in customers' blanks are filled from their account.
     const { details, postalCode, errors } = await resolveCheckout(body, userId);
     if (Object.keys(errors).length > 0) {
       return json({ message: firstError(errors) || 'Please check your details', errors }, 400);
     }
+
+    const regionRate = findRegionRate(storeSettings.deliveryRegions, details.delivery.region);
+    if (!regionRate) {
+      const regionError = 'We do not currently deliver to the selected region';
+      return json({ message: regionError, errors: { region: regionError } }, 400);
+    }
+
     const { contact, shippingAddress } = orderSnapshot(details, postalCode);
 
     // Prefer the authenticated user's server-side cart; otherwise use the submitted items
@@ -46,7 +68,9 @@ export const POST = handler(async (req) => {
     if (requested.length === 0 && Array.isArray(items)) requested = items;
     if (requested.length === 0) return fail(400, 'No valid products in cart');
 
-    const { orderItems, totalAmount } = await buildOrderItems(requested);
+    const { orderItems, totalAmount: subtotal } = await buildOrderItems(requested);
+    const deliveryFee = parseFloat((Number(regionRate.fee) || 0).toFixed(2));
+    const totalAmount = parseFloat((subtotal + deliveryFee).toFixed(2));
 
     const rawAccessToken = userId ? null : generateAccessToken();
 
@@ -59,6 +83,8 @@ export const POST = handler(async (req) => {
       accessTokenHash: rawAccessToken ? hashToken(rawAccessToken) : undefined,
       orderNumber: generateOrderNumber(),
       items: orderItems,
+      subtotal,
+      deliveryFee,
       totalAmount,
       shippingAddress,
       // Paystack is the only supported payment method for now
@@ -68,6 +94,13 @@ export const POST = handler(async (req) => {
     });
 
     if (userId) await Cart.findOneAndUpdate({ user: userId }, { items: [] });
+
+    await notifyAdmins(
+      'New Order Received',
+      `${contact.name} placed order ${order.orderNumber} (₵${totalAmount.toFixed(2)}) for delivery to ${shippingAddress.region}.`,
+      'order',
+      { settingKey: 'newOrder' },
+    );
 
     // Opt-in: remember these details on the account. The order is already placed,
     // so a problem here is reported back without failing the checkout.

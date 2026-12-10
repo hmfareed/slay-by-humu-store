@@ -1,15 +1,20 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { STORE_WHATSAPP, whatsappLink } from '@/src/lib/contact';
+import { formatPhoneDisplay, whatsappLink } from '@/src/lib/contact';
+import { SITE_NAME } from '@/src/lib/site';
+import { getPublicStoreSettings } from '@/src/server/storeSettings';
 
-export const metadata: Metadata = {
-  title: 'Privacy Policy | Slay by Humu',
-  description: 'What personal information Slay by Humu collects, why, who it is shared with, and your rights.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getPublicStoreSettings();
+  const brand = settings.storeName || SITE_NAME;
+  return {
+    title: `Privacy Policy | ${brand}`,
+    description: `What personal information ${brand} collects, why, who it is shared with, and your rights.`,
+  };
+}
 
 // Update this date whenever the policy's content changes
 const LAST_UPDATED = '6 December 2026';
-const PHONE = `+${STORE_WHATSAPP.slice(0, 3)} ${STORE_WHATSAPP.slice(3, 5)} ${STORE_WHATSAPP.slice(5, 8)} ${STORE_WHATSAPP.slice(8)}`;
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -24,10 +29,13 @@ function List({ children }: { children: React.ReactNode }) {
   return <ul className="list-disc pl-6 space-y-2">{children}</ul>;
 }
 
-export default function PrivacyPolicyPage() {
+export default async function PrivacyPolicyPage() {
+  const settings = await getPublicStoreSettings();
+  const brand = settings.storeName || SITE_NAME;
+  const phone = formatPhoneDisplay(settings.contactPhone);
   const contact = (
-    <a href={whatsappLink()} target="_blank" rel="noopener noreferrer" className="text-brand-accent hover:underline">
-      WhatsApp ({PHONE})
+    <a href={whatsappLink(undefined, settings.contactPhone)} target="_blank" rel="noopener noreferrer" className="text-brand-accent hover:underline">
+      WhatsApp ({phone})
     </a>
   );
 
@@ -40,7 +48,7 @@ export default function PrivacyPolicyPage() {
         <div className="space-y-10 text-brand-text/80 leading-relaxed">
           <Section title="1. Who we are">
             <p>
-              Slay by Humu sells hair and wigs online from Ghana. This policy explains what personal information we collect when you use
+              {brand} sells hair and wigs online from Ghana. This policy explains what personal information we collect when you use
               our website, why we collect it, who we share it with, and the choices and rights you have. We handle your information in
               line with Ghana&apos;s Data Protection Act, 2012 (Act 843).
             </p>

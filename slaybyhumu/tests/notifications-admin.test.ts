@@ -124,13 +124,24 @@ describe('admin dashboard', () => {
     expect((await call(settings.GET, 'GET', '/api/admin/settings', { token: customer.token })).status).toBe(403);
 
     const defaults = await call(settings.GET, 'GET', '/api/admin/settings', { token: admin.token });
-    expect(defaults.data).toMatchObject({ storeName: 'Slay By Humu', currency: 'GHS' });
+    expect(defaults.data).toMatchObject({
+      storeName: 'Slay by Humu',
+      storeOpen: true,
+      paystackStatus: { connected: true, mode: 'test' },
+    });
 
     const saved = await call(settings.PUT, 'PUT', '/api/admin/settings', {
       token: admin.token,
-      body: { deliveryFee: 25, notifications: { newOrder: false, statusUpdate: true } },
+      body: {
+        deliveryRegions: [{ region: 'Greater Accra', fee: 25 }],
+        notifications: { newOrder: false, statusUpdate: true },
+      },
     });
-    expect(saved.data).toMatchObject({ deliveryFee: 25, notifications: { newOrder: false, statusUpdate: true } });
+    expect(saved.status).toBe(200);
+    expect(saved.data).toMatchObject({
+      deliveryRegions: [{ region: 'Greater Accra', fee: 25 }],
+      notifications: { newOrder: false, statusUpdate: true },
+    });
   });
 });
 

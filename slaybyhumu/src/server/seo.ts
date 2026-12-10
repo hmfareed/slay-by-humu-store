@@ -44,10 +44,15 @@ export const getSeoProduct = cache(async (id: string): Promise<SeoProduct | null
 export const isInStock = (product: Pick<SeoProduct, 'isSoldOut' | 'stock'>) => !product.isSoldOut && product.stock > 0;
 
 // A one or two sentence summary for search results and link previews
-export function productDescription(product: Pick<SeoProduct, 'name' | 'description' | 'price' | 'salePrice'>, maxLength = 160) {
+export function productDescription(
+  product: Pick<SeoProduct, 'name' | 'description' | 'price' | 'salePrice'>,
+  maxLength = 160,
+  storeName = SITE_NAME,
+) {
+  const brand = storeName.trim() || SITE_NAME;
   const price = `GH₵${getEffectivePrice(product).toFixed(2)}`;
   const text = (product.description || '').replace(/\s+/g, ' ').trim();
-  const base = text || `${product.name} from ${SITE_NAME}.`;
+  const base = text || `${product.name} from ${brand}.`;
   const suffix = ` ${price}.`;
   if (base.length + suffix.length <= maxLength) return base + suffix;
   // Cut at a word boundary (unless that would lose too much), leaving room for "…"
@@ -61,12 +66,13 @@ export function productDescription(product: Pick<SeoProduct, 'name' | 'descripti
 // A product page's title, description, canonical link and link preview.
 // product is null for a product that doesn't exist, undefined when it couldn't
 // be looked up.
-export function productMetadata(id: string, product: SeoProduct | null | undefined): Metadata {
-  if (product === null) return { title: `Product not found | ${SITE_NAME}`, robots: { index: false } };
-  if (!product) return { title: `Shop | ${SITE_NAME}` };
+export function productMetadata(id: string, product: SeoProduct | null | undefined, storeName = SITE_NAME): Metadata {
+  const brand = storeName.trim() || SITE_NAME;
+  if (product === null) return { title: `Product not found | ${brand}`, robots: { index: false } };
+  if (!product) return { title: `Shop | ${brand}` };
 
-  const title = `${product.name} | ${SITE_NAME}`;
-  const description = productDescription(product);
+  const title = `${product.name} | ${brand}`;
+  const description = productDescription(product, 160, brand);
   const path = `/products/${id}`;
   const images = (product.images || []).slice(0, 4).map((url) => ({ url, alt: product.name }));
 
@@ -76,7 +82,7 @@ export function productMetadata(id: string, product: SeoProduct | null | undefin
     alternates: { canonical: path },
     openGraph: {
       type: 'website',
-      siteName: SITE_NAME,
+      siteName: brand,
       locale: 'en_GH',
       url: path,
       title,
@@ -100,7 +106,8 @@ export function productMetadata(id: string, product: SeoProduct | null | undefin
 
 // schema.org Product data, which lets Google show price, stock and rating
 // alongside the product in search results
-export function productJsonLd(product: SeoProduct) {
+export function productJsonLd(product: SeoProduct, storeName = SITE_NAME) {
+  const brand = storeName.trim() || SITE_NAME;
   const url = `${SITE_URL}/products/${product._id.toString()}`;
   return {
     '@context': 'https://schema.org',
@@ -110,7 +117,7 @@ export function productJsonLd(product: SeoProduct) {
     image: product.images?.length ? product.images : undefined,
     sku: product._id.toString(),
     category: product.category,
-    brand: { '@type': 'Brand', name: product.brand || SITE_NAME },
+    brand: { '@type': 'Brand', name: product.brand || brand },
     offers: {
       '@type': 'Offer',
       url,
@@ -118,7 +125,7 @@ export function productJsonLd(product: SeoProduct) {
       priceCurrency: 'GHS',
       availability: isInStock(product) ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
       itemCondition: 'https://schema.org/NewCondition',
-      seller: { '@type': 'Organization', name: SITE_NAME },
+      seller: { '@type': 'Organization', name: brand },
     },
     ...(product.numReviews > 0
       ? {

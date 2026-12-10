@@ -20,6 +20,8 @@ interface OrderItem {
 interface Order {
   _id: string;
   items: OrderItem[];
+  subtotal?: number;
+  deliveryFee?: number;
   totalAmount: number;
   status: string;
   paymentStatus?: string;
@@ -312,6 +314,24 @@ export default function OrdersPage() {
                           </div>
                         ))}
                       </div>
+
+                      {/* Totals breakdown when delivery fee applies */}
+                      {!!order.deliveryFee && (
+                        <div className="space-y-1 text-xs font-sans text-brand-muted border-t border-brand-text/5 pt-3 mb-4">
+                          <div className="flex justify-between">
+                            <span>Items subtotal</span>
+                            <span>₵{(order.subtotal ?? Math.max(0, order.totalAmount - order.deliveryFee)).toFixed(2)}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Delivery fee</span>
+                            <span>₵{order.deliveryFee.toFixed(2)}</span>
+                          </div>
+                          <div className="flex justify-between font-semibold text-brand-text pt-1">
+                            <span>Order total</span>
+                            <span>₵{order.totalAmount.toFixed(2)}</span>
+                          </div>
+                        </div>
+                      )}
 
                       {/* Shipping */}
                       <div className="bg-brand-bg rounded-xl p-3 text-xs font-sans text-brand-muted mb-4">

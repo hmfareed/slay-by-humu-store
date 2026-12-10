@@ -1,0 +1,101 @@
+import { GHANA_REGIONS } from './checkout';
+import { SITE_NAME } from './site';
+import { STORE_WHATSAPP } from './contact';
+
+export type DeliveryRegionRate = {
+  region: string;
+  fee: number;
+};
+
+export type StoreNotificationsConfig = {
+  newOrder: boolean;
+  statusUpdate: boolean;
+};
+
+export type PublicStoreSettings = {
+  storeName: string;
+  contactEmail: string;
+  contactPhone: string;
+  deliveryRegions: DeliveryRegionRate[];
+  estimatedDeliveryTime: string;
+  storeOpen: boolean;
+  closedMessage: string;
+};
+
+export type SettingsFieldChange = {
+  field: string;
+  from: unknown;
+  to: unknown;
+};
+
+export type SettingsChangeEntry = {
+  changedBy: string;
+  changedByName: string;
+  changedAt: string;
+  changes: SettingsFieldChange[];
+};
+
+export type PaystackStatus = {
+  connected: boolean;
+  mode: 'live' | 'test' | 'unconfigured';
+};
+
+export type StoreSettingsData = PublicStoreSettings & {
+  notifications: StoreNotificationsConfig;
+  changeHistory: SettingsChangeEntry[];
+  updatedAt?: string;
+};
+
+export type AdminStoreSettingsResponse = StoreSettingsData & {
+  paystackStatus: PaystackStatus;
+};
+
+export const DEFAULT_CLOSED_MESSAGE =
+  'We are temporarily closed for a short break and not accepting new orders right now. Please check back soon!';
+
+export const DEFAULT_DELIVERY_REGIONS: DeliveryRegionRate[] = GHANA_REGIONS.map((region) => ({
+  region,
+  fee: 0,
+}));
+
+export const DEFAULT_PUBLIC_STORE_SETTINGS: PublicStoreSettings = {
+  storeName: SITE_NAME,
+  contactEmail: '',
+  contactPhone: STORE_WHATSAPP,
+  deliveryRegions: DEFAULT_DELIVERY_REGIONS,
+  estimatedDeliveryTime: '3-5 business days',
+  storeOpen: true,
+  closedMessage: DEFAULT_CLOSED_MESSAGE,
+};
+
+export const DEFAULT_STORE_SETTINGS: StoreSettingsData = {
+  ...DEFAULT_PUBLIC_STORE_SETTINGS,
+  notifications: {
+    newOrder: true,
+    statusUpdate: true,
+  },
+  changeHistory: [],
+};
+
+// Finds an enabled delivery region entry (case-insensitive match)
+export function findRegionRate(
+  deliveryRegions: readonly DeliveryRegionRate[],
+  region: string | undefined | null,
+): DeliveryRegionRate | null {
+  if (!region) return null;
+  const target = region.trim().toLowerCase();
+  if (!target) return null;
+  return deliveryRegions.find((entry) => entry.region.toLowerCase() === target) ?? null;
+}
+
+// Summarizes configured delivery fees for cart / info UIs
+export function formatDeliveryFeeSummary(deliveryRegions: readonly DeliveryRegionRate[]): string {
+  if (!deliveryRegions || deliveryRegions.length === 0) return 'Calculated at checkout';
+  const fees = deliveryRegions.map((r) => Number(r.fee) || 0);
+  const min = Math.min(...fees);
+  const max = Math.max(...fees);
+  if (max === 0) return 'Free';
+  if (min === max) return `₵${min.toFixed(2)}`;
+  if (min === 0) return `Free – ₵${max.toFixed(2)}`;
+  return `₵${min.toFixed(2)} – ₵${max.toFixed(2)}`;
+}

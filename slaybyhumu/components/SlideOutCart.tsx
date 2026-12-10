@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useNotification } from '@/src/context/NotificationContext';
+import { useStoreSettings } from '@/src/context/StoreSettingsContext';
+import { DEFAULT_CLOSED_MESSAGE, formatDeliveryFeeSummary } from '@/src/lib/storeSettings';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
 
@@ -15,6 +17,9 @@ export default function SlideOutCart() {
   const removeItem = useCartStore((state) => state.removeItem);
   const updateQuantity = useCartStore((state) => state.updateQuantity);
   const { showNotification } = useNotification();
+  const { settings: storeSettings } = useStoreSettings();
+  const deliverySummary = formatDeliveryFeeSummary(storeSettings.deliveryRegions);
+  const isStoreClosed = !storeSettings.storeOpen;
   
   const [mounted, setMounted] = useState(false);
   const router = useRouter();
@@ -154,16 +159,23 @@ export default function SlideOutCart() {
             </div>
             
             <p className="font-sans text-brand-muted text-xs tracking-widest uppercase mb-6 flex justify-between">
-              <span>Shipping & Taxes</span>
-              <span>Calculated at checkout</span>
+              <span>Delivery (by region)</span>
+              <span>{deliverySummary}</span>
             </p>
 
-            <button 
-              onClick={checkout}
-              className="w-full btn-gold py-5 shadow-soft rounded-none text-brand-bg font-sans uppercase tracking-widest text-sm"
-            >
-              Proceed to Checkout
-            </button>
+            {isStoreClosed ? (
+              <div role="alert" className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3.5 text-xs font-sans text-brand-text text-center">
+                <p className="font-semibold">Checkout temporarily paused</p>
+                <p className="text-brand-muted mt-1">{storeSettings.closedMessage || DEFAULT_CLOSED_MESSAGE}</p>
+              </div>
+            ) : (
+              <button 
+                onClick={checkout}
+                className="w-full btn-gold py-5 shadow-soft rounded-none text-brand-bg font-sans uppercase tracking-widest text-sm"
+              >
+                Proceed to Checkout
+              </button>
+            )}
           </div>
         )}
       </div>

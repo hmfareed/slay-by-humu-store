@@ -1,0 +1,554 @@
+import mongoose, { Types } from 'mongoose';
+import { connectDB } from './db';
+import { HttpError } from './http';
+import { StoreSettings, type ISettingsChangeEntry, type ISettingsFieldChange } from './models';
+import { getPaystackSecret } from './paystack';
+import { getRedis } from './redis';
+import { EMAIL_REGEX, GHANA_REGIONS, isValidPhone, matchRegion } from '@/src/lib/checkout';
+import { SITE_NAME } from '@/src/lib/site';
+import { STORE_WHATSAPP } from '@/src/lib/contact';
+import {
+  DEFAULT_CLOSED_MESSAGE,
+  DEFAULT_DELIVERY_REGIONS,
+  DEFAULT_PUBLIC_STORE_SETTINGS,
+  DEFAULT_STORE_SETTINGS,
+  type AdminStoreSettingsResponse,
+  type DeliveryRegionRate,
+  type PaystackStatus,
+  type PublicStoreSettings,
+  type SettingsChangeEntry,
+  type StoreNotificationsConfig,
+  type StoreSettingsData,
+} from '@/src/lib/storeSettings';
+
+export const STORE_SETTINGS_CACHE_KEY = 'sbh:store-settings:v1';
+const REDIS_TTL_SECONDS = 300;
+const MEMORY_TTL_MS = 30_000;
+const MAX_HISTORY_ENTRIES = 50;
+const MAX_DELIVERY_FEE = 100_000;
+
+const ALLOWED_FIELDS = new Set([
+  'storeName',
+  'contactEmail',
+  'contactPhone',
+  'deliveryRegions',
+  'estimatedDeliveryTime',
+  'storeOpen',
+  'closedMessage',
+  'notifications',
+]);
+
+const ALLOWED_NOTIFICATION_FIELDS = new Set(['newOrder', 'statusUpdate']);
+const ALLOWED_REGION_FIELDS = new Set(['region', 'fee']);
+
+type MemoryCacheEntry = {
+  dbName: string;
+  value: StoreSettingsData;
+  expiresAt: number;
+};
+
+let memoryCache: MemoryCacheEntry | null = null;
+
+const currentDbName = () => mongoose.connection.name || 'default';
+
+const cloneSettings = (data: StoreSettingsData): StoreSettingsData => ({
+  ...data,
+  deliveryRegions: data.deliveryRegions.map((r) => ({ ...r })),
+  notifications: { ...data.notifications },
+  changeHistory: data.changeHistory.map((entry) => ({
+    ...entry,
+    changes: entry.changes.map((c) => ({ ...c })),
+  })),
+});
+
+export function toPublicStoreSettings(settings: StoreSettingsData): PublicStoreSettings {
+  return {
+    storeName: settings.storeName,
+    contactEmail: settings.contactEmail,
+    contactPhone: settings.contactPhone,
+    deliveryRegions: settings.deliveryRegions.map((r) => ({ region: r.region, fee: r.fee })),
+    estimatedDeliveryTime: settings.estimatedDeliveryTime,
+    storeOpen: settings.storeOpen,
+    closedMessage: settings.closedMessage,
+  };
+}
+
+export function getPaystackStatus(): PaystackStatus {
+  const secret = getPaystackSecret();
+  if (!secret) return { connected: false, mode: 'unconfigured' };
+  if (secret.startsWith('sk_test_')) return { connected: true, mode: 'test' };
+  return { connected: true, mode: 'live' };
+}
+
+// Normalizes either a current or legacy StoreSettings document into clean, secret-free StoreSettingsData.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function normalizeRawSettings(raw: Record<string, any> | null | undefined): StoreSettingsData {
+  if (!raw || typeof raw !== 'object') return cloneSettings(DEFAULT_STORE_SETTINGS);
+
+  const legacyFee =
+    typeof raw.deliveryFee === 'number' && Number.isFinite(raw.deliveryFee) && raw.deliveryFee >= 0
+      ? Math.round(raw.deliveryFee * 100) / 100
+      : 0;
+
+  let deliveryRegions: DeliveryRegionRate[] = [];
+  if (Array.isArray(raw.deliveryRegions)) {
+    const seen = new Set<string>();
+    for (const item of raw.deliveryRegions) {
+      if (typeof item === 'string') {
+        const canonical = matchRegion(item);
+        if (canonical && !seen.has(canonical)) {
+          seen.add(canonical);
+          deliveryRegions.push({ region: canonical, fee: legacyFee });
+        }
+      } else if (item && typeof item === 'object' && typeof item.region === 'string') {
+        const canonical = matchRegion(item.region);
+        const fee =
+          typeof item.fee === 'number' && Number.isFinite(item.fee) && item.fee >= 0
+            ? Math.round(item.fee * 100) / 100
+            : 0;
+        if (canonical && !seen.has(canonical)) {
+          seen.add(canonical);
+          deliveryRegions.push({ region: canonical, fee });
+        }
+      }
+    }
+  }
+  if (deliveryRegions.length === 0) {
+    deliveryRegions = DEFAULT_DELIVERY_REGIONS.map((r) => ({ ...r }));
+  }
+
+  const rawHistory = Array.isArray(raw.changeHistory) ? raw.changeHistory : [];
+  const changeHistory: SettingsChangeEntry[] = rawHistory
+    .filter((entry) => entry && typeof entry === 'object' && Array.isArray(entry.changes))
+    .slice(0, MAX_HISTORY_ENTRIES)
+    .map((entry) => ({
+      changedBy: String(entry.changedBy ?? ''),
+      changedByName: typeof entry.changedByName === 'string' ? entry.changedByName : 'Admin',
+      changedAt:
+        entry.changedAt instanceof Date
+          ? entry.changedAt.toISOString()
+          : typeof entry.changedAt === 'string'
+            ? entry.changedAt
+            : new Date(0).toISOString(),
+      changes: entry.changes.map((c: ISettingsFieldChange) => ({
+        field: String(c.field ?? ''),
+        from: c.from,
+        to: c.to,
+      })),
+    }));
+
+  const storeName = typeof raw.storeName === 'string' && raw.storeName.trim() ? raw.storeName.trim() : SITE_NAME;
+  const contactEmail = typeof raw.contactEmail === 'string' ? raw.contactEmail.trim().toLowerCase() : '';
+  const contactPhone =
+    typeof raw.contactPhone === 'string' && raw.contactPhone.trim() ? raw.contactPhone.trim() : STORE_WHATSAPP;
+  const estimatedDeliveryTime =
+    typeof raw.estimatedDeliveryTime === 'string' && raw.estimatedDeliveryTime.trim()
+      ? raw.estimatedDeliveryTime.trim()
+      : '3-5 business days';
+  const storeOpen = typeof raw.storeOpen === 'boolean' ? raw.storeOpen : true;
+  const closedMessage =
+    typeof raw.closedMessage === 'string' && raw.closedMessage.trim()
+      ? raw.closedMessage.trim()
+      : DEFAULT_CLOSED_MESSAGE;
+
+  const notifications: StoreNotificationsConfig = {
+    newOrder: typeof raw.notifications?.newOrder === 'boolean' ? raw.notifications.newOrder : true,
+    statusUpdate: typeof raw.notifications?.statusUpdate === 'boolean' ? raw.notifications.statusUpdate : true,
+  };
+
+  const updatedAt =
+    raw.updatedAt instanceof Date
+      ? raw.updatedAt.toISOString()
+      : typeof raw.updatedAt === 'string'
+        ? raw.updatedAt
+        : undefined;
+
+  return {
+    storeName,
+    contactEmail,
+    contactPhone,
+    deliveryRegions,
+    estimatedDeliveryTime,
+    storeOpen,
+    closedMessage,
+    notifications,
+    changeHistory,
+    ...(updatedAt ? { updatedAt } : {}),
+  };
+}
+
+export async function invalidateStoreSettingsCache(): Promise<void> {
+  memoryCache = null;
+  const redis = getRedis();
+  if (redis) {
+    try {
+      await redis.del(STORE_SETTINGS_CACHE_KEY);
+    } catch (error) {
+      console.error('Failed to invalidate store settings Redis cache:', error);
+    }
+  }
+}
+
+// Single server source of truth for store settings.
+// Cached in Redis (when configured) and in-process memory. Falls back safely to defaults on error.
+export async function getStoreSettings(): Promise<StoreSettingsData> {
+  const dbName = currentDbName();
+  if (memoryCache && memoryCache.dbName === dbName && memoryCache.expiresAt > Date.now()) {
+    return cloneSettings(memoryCache.value);
+  }
+
+  const redis = getRedis();
+  if (redis) {
+    try {
+      const cached = await redis.get<StoreSettingsData>(STORE_SETTINGS_CACHE_KEY);
+      if (cached && typeof cached === 'object') {
+        const normalized = normalizeRawSettings(cached);
+        memoryCache = { dbName, value: normalized, expiresAt: Date.now() + MEMORY_TTL_MS };
+        return cloneSettings(normalized);
+      }
+    } catch (error) {
+      console.error('Store settings Redis read failed; falling back to database:', error);
+    }
+  }
+
+  try {
+    await connectDB();
+    // Use the raw collection or lean query so legacy string[] deliveryRegions never fail schema casting on read
+    const raw = await StoreSettings.collection.findOne({});
+    const normalized = normalizeRawSettings(raw as Record<string, unknown> | null);
+
+    memoryCache = { dbName: currentDbName(), value: normalized, expiresAt: Date.now() + MEMORY_TTL_MS };
+    if (redis) {
+      try {
+        await redis.set(STORE_SETTINGS_CACHE_KEY, normalized, { ex: REDIS_TTL_SECONDS });
+      } catch (error) {
+        console.error('Store settings Redis write failed:', error);
+      }
+    }
+    return cloneSettings(normalized);
+  } catch (error) {
+    console.error('Failed to load store settings from database; using safe defaults:', error);
+    return cloneSettings(DEFAULT_STORE_SETTINGS);
+  }
+}
+
+export async function getPublicStoreSettings(): Promise<PublicStoreSettings> {
+  try {
+    return toPublicStoreSettings(await getStoreSettings());
+  } catch {
+    return {
+      ...DEFAULT_PUBLIC_STORE_SETTINGS,
+      deliveryRegions: DEFAULT_PUBLIC_STORE_SETTINGS.deliveryRegions.map((r) => ({ ...r })),
+    };
+  }
+}
+
+export async function getAdminStoreSettings(): Promise<AdminStoreSettingsResponse> {
+  const settings = await getStoreSettings();
+  return {
+    ...settings,
+    paystackStatus: getPaystackStatus(),
+  };
+}
+
+export type StoreSettingsPatch = {
+  storeName?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  deliveryRegions?: DeliveryRegionRate[];
+  estimatedDeliveryTime?: string;
+  storeOpen?: boolean;
+  closedMessage?: string;
+  notifications?: Partial<StoreNotificationsConfig>;
+};
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+
+// Strictly validates a PUT /api/admin/settings body. Rejects unknown fields and invalid types/ranges.
+export function validateStoreSettingsPatch(body: unknown): StoreSettingsPatch {
+  if (!isPlainObject(body)) {
+    throw new HttpError(400, 'Request body must be a JSON object');
+  }
+
+  const keys = Object.keys(body);
+  if (keys.length === 0) {
+    throw new HttpError(400, 'No settings fields provided');
+  }
+
+  const unknown = keys.filter((key) => !ALLOWED_FIELDS.has(key));
+  if (unknown.length > 0) {
+    throw new HttpError(400, `Unknown setting field(s): ${unknown.join(', ')}`);
+  }
+
+  const patch: StoreSettingsPatch = {};
+
+  if ('storeName' in body) {
+    if (typeof body.storeName !== 'string') throw new HttpError(400, 'Store name must be a string');
+    const trimmed = body.storeName.trim();
+    if (!trimmed) throw new HttpError(400, 'Store name is required');
+    if (trimmed.length > 100) throw new HttpError(400, 'Store name must be 100 characters or fewer');
+    patch.storeName = trimmed;
+  }
+
+  if ('contactEmail' in body) {
+    if (typeof body.contactEmail !== 'string') throw new HttpError(400, 'Contact email must be a string');
+    const trimmed = body.contactEmail.trim().toLowerCase();
+    if (trimmed.length > 254) throw new HttpError(400, 'Contact email is too long');
+    if (trimmed && !EMAIL_REGEX.test(trimmed)) {
+      throw new HttpError(400, 'Please enter a valid contact email address');
+    }
+    patch.contactEmail = trimmed;
+  }
+
+  if ('contactPhone' in body) {
+    if (typeof body.contactPhone !== 'string') throw new HttpError(400, 'WhatsApp / contact phone must be a string');
+    const trimmed = body.contactPhone.trim();
+    if (!trimmed) throw new HttpError(400, 'WhatsApp / contact phone is required');
+    if (trimmed.length > 30 || !isValidPhone(trimmed)) {
+      throw new HttpError(400, 'Please enter a valid phone number');
+    }
+    patch.contactPhone = trimmed;
+  }
+
+  if ('deliveryRegions' in body) {
+    if (!Array.isArray(body.deliveryRegions)) {
+      throw new HttpError(400, 'Delivery regions must be a list');
+    }
+    if (body.deliveryRegions.length === 0) {
+      throw new HttpError(400, 'Select at least one delivery region');
+    }
+
+    const seen = new Set<string>();
+    const validated: DeliveryRegionRate[] = [];
+    for (const item of body.deliveryRegions) {
+      if (!isPlainObject(item)) {
+        throw new HttpError(400, 'Each delivery region must include a region name and fee');
+      }
+      const extraKeys = Object.keys(item).filter((k) => !ALLOWED_REGION_FIELDS.has(k));
+      if (extraKeys.length > 0) {
+        throw new HttpError(400, `Unknown delivery region field(s): ${extraKeys.join(', ')}`);
+      }
+      if (typeof item.region !== 'string' || !item.region.trim()) {
+        throw new HttpError(400, 'Region name must be a non-empty string');
+      }
+      const trimmedName = item.region.trim();
+      const canonical = GHANA_REGIONS.find((r) => r.toLowerCase() === trimmedName.toLowerCase());
+      if (!canonical) {
+        throw new HttpError(400, `Unsupported delivery region: ${trimmedName}`);
+      }
+      if (seen.has(canonical)) {
+        throw new HttpError(400, `Duplicate delivery region: ${canonical}`);
+      }
+      seen.add(canonical);
+
+      if (typeof item.fee !== 'number' || !Number.isFinite(item.fee)) {
+        throw new HttpError(400, `Delivery fee for ${canonical} must be a valid number`);
+      }
+      if (item.fee < 0) {
+        throw new HttpError(400, `Delivery fee for ${canonical} cannot be negative`);
+      }
+      if (item.fee > MAX_DELIVERY_FEE) {
+        throw new HttpError(400, `Delivery fee for ${canonical} exceeds the maximum allowed amount`);
+      }
+
+      validated.push({
+        region: canonical,
+        fee: Math.round(item.fee * 100) / 100,
+      });
+    }
+    // Keep a consistent alphabetical order matching GHANA_REGIONS
+    const order = new Map<string, number>(GHANA_REGIONS.map((r, i) => [r, i]));
+    validated.sort((a, b) => (order.get(a.region) ?? 0) - (order.get(b.region) ?? 0));
+    patch.deliveryRegions = validated;
+  }
+
+  if ('estimatedDeliveryTime' in body) {
+    if (typeof body.estimatedDeliveryTime !== 'string') {
+      throw new HttpError(400, 'Estimated delivery time must be a string');
+    }
+    const trimmed = body.estimatedDeliveryTime.trim();
+    if (trimmed.length > 120) {
+      throw new HttpError(400, 'Estimated delivery time must be 120 characters or fewer');
+    }
+    patch.estimatedDeliveryTime = trimmed;
+  }
+
+  if ('storeOpen' in body) {
+    if (typeof body.storeOpen !== 'boolean') {
+      throw new HttpError(400, 'Store open setting must be true or false');
+    }
+    patch.storeOpen = body.storeOpen;
+  }
+
+  if ('closedMessage' in body) {
+    if (typeof body.closedMessage !== 'string') {
+      throw new HttpError(400, 'Closed message must be a string');
+    }
+    const trimmed = body.closedMessage.trim();
+    if (trimmed.length > 500) {
+      throw new HttpError(400, 'Closed message must be 500 characters or fewer');
+    }
+    patch.closedMessage = trimmed || DEFAULT_CLOSED_MESSAGE;
+  }
+
+  if ('notifications' in body) {
+    if (!isPlainObject(body.notifications)) {
+      throw new HttpError(400, 'Notifications must be an object');
+    }
+    const notifKeys = Object.keys(body.notifications);
+    if (notifKeys.length === 0) {
+      throw new HttpError(400, 'Provide at least one notification setting');
+    }
+    const unknownNotif = notifKeys.filter((k) => !ALLOWED_NOTIFICATION_FIELDS.has(k));
+    if (unknownNotif.length > 0) {
+      throw new HttpError(400, `Unknown notification setting(s): ${unknownNotif.join(', ')}`);
+    }
+    const notifPatch: Partial<StoreNotificationsConfig> = {};
+    if ('newOrder' in body.notifications) {
+      if (typeof body.notifications.newOrder !== 'boolean') {
+        throw new HttpError(400, 'notifications.newOrder must be true or false');
+      }
+      notifPatch.newOrder = body.notifications.newOrder;
+    }
+    if ('statusUpdate' in body.notifications) {
+      if (typeof body.notifications.statusUpdate !== 'boolean') {
+        throw new HttpError(400, 'notifications.statusUpdate must be true or false');
+      }
+      notifPatch.statusUpdate = body.notifications.statusUpdate;
+    }
+    patch.notifications = notifPatch;
+  }
+
+  return patch;
+}
+
+function diffSettings(before: StoreSettingsData, patch: StoreSettingsPatch): ISettingsFieldChange[] {
+  const changes: ISettingsFieldChange[] = [];
+
+  if (patch.storeName !== undefined && patch.storeName !== before.storeName) {
+    changes.push({ field: 'storeName', from: before.storeName, to: patch.storeName });
+  }
+  if (patch.contactEmail !== undefined && patch.contactEmail !== before.contactEmail) {
+    changes.push({ field: 'contactEmail', from: before.contactEmail, to: patch.contactEmail });
+  }
+  if (patch.contactPhone !== undefined && patch.contactPhone !== before.contactPhone) {
+    changes.push({ field: 'contactPhone', from: before.contactPhone, to: patch.contactPhone });
+  }
+  if (patch.estimatedDeliveryTime !== undefined && patch.estimatedDeliveryTime !== before.estimatedDeliveryTime) {
+    changes.push({
+      field: 'estimatedDeliveryTime',
+      from: before.estimatedDeliveryTime,
+      to: patch.estimatedDeliveryTime,
+    });
+  }
+  if (patch.storeOpen !== undefined && patch.storeOpen !== before.storeOpen) {
+    changes.push({ field: 'storeOpen', from: before.storeOpen, to: patch.storeOpen });
+  }
+  if (patch.closedMessage !== undefined && patch.closedMessage !== before.closedMessage) {
+    changes.push({ field: 'closedMessage', from: before.closedMessage, to: patch.closedMessage });
+  }
+  if (patch.deliveryRegions !== undefined) {
+    const beforeKey = JSON.stringify(before.deliveryRegions);
+    const afterKey = JSON.stringify(patch.deliveryRegions);
+    if (beforeKey !== afterKey) {
+      changes.push({
+        field: 'deliveryRegions',
+        from: before.deliveryRegions,
+        to: patch.deliveryRegions,
+      });
+    }
+  }
+  if (patch.notifications) {
+    if (
+      patch.notifications.newOrder !== undefined &&
+      patch.notifications.newOrder !== before.notifications.newOrder
+    ) {
+      changes.push({
+        field: 'notifications.newOrder',
+        from: before.notifications.newOrder,
+        to: patch.notifications.newOrder,
+      });
+    }
+    if (
+      patch.notifications.statusUpdate !== undefined &&
+      patch.notifications.statusUpdate !== before.notifications.statusUpdate
+    ) {
+      changes.push({
+        field: 'notifications.statusUpdate',
+        from: before.notifications.statusUpdate,
+        to: patch.notifications.statusUpdate,
+      });
+    }
+  }
+
+  return changes;
+}
+
+export async function updateStoreSettings(
+  body: unknown,
+  actor: { id: string; name: string },
+): Promise<AdminStoreSettingsResponse> {
+  const patch = validateStoreSettingsPatch(body);
+  await connectDB();
+
+  const existingRaw = await StoreSettings.collection.findOne({});
+  const before = normalizeRawSettings(existingRaw as Record<string, unknown> | null);
+  const changes = diffSettings(before, patch);
+
+  const nextNotifications: StoreNotificationsConfig = {
+    newOrder: patch.notifications?.newOrder ?? before.notifications.newOrder,
+    statusUpdate: patch.notifications?.statusUpdate ?? before.notifications.statusUpdate,
+  };
+
+  const nextHistory: ISettingsChangeEntry[] = before.changeHistory.map((entry) => ({
+    changedBy: Types.ObjectId.isValid(entry.changedBy) ? new Types.ObjectId(entry.changedBy) : new Types.ObjectId(actor.id),
+    changedByName: entry.changedByName,
+    changedAt: new Date(entry.changedAt),
+    changes: entry.changes,
+  }));
+
+  if (changes.length > 0) {
+    nextHistory.unshift({
+      changedBy: new Types.ObjectId(actor.id),
+      changedByName: actor.name,
+      changedAt: new Date(),
+      changes,
+    });
+  }
+
+  const nextFields = {
+    storeName: patch.storeName ?? before.storeName,
+    contactEmail: patch.contactEmail ?? before.contactEmail,
+    contactPhone: patch.contactPhone ?? before.contactPhone,
+    deliveryRegions: patch.deliveryRegions ?? before.deliveryRegions,
+    estimatedDeliveryTime: patch.estimatedDeliveryTime ?? before.estimatedDeliveryTime,
+    storeOpen: patch.storeOpen ?? before.storeOpen,
+    closedMessage: patch.closedMessage ?? before.closedMessage,
+    notifications: nextNotifications,
+    changeHistory: nextHistory.slice(0, MAX_HISTORY_ENTRIES),
+    updatedAt: new Date(),
+  };
+
+  if (existingRaw && existingRaw._id) {
+    // Scrub any legacy fields (especially paymentMethods with apiKey) when saving
+    await StoreSettings.collection.updateOne(
+      { _id: existingRaw._id },
+      {
+        $set: nextFields,
+        $unset: {
+          paymentMethods: '',
+          deliveryFee: '',
+          currency: '',
+          currencySymbol: '',
+          logo: '',
+        },
+      },
+    );
+  } else {
+    await StoreSettings.create(nextFields);
+  }
+
+  await invalidateStoreSettingsCache();
+  return getAdminStoreSettings();
+}
