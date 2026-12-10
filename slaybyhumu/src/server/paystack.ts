@@ -1,6 +1,7 @@
 import { Order, type IOrder } from './models';
 import type { HydratedDocument } from 'mongoose';
 import { createNotification } from './notifications';
+import { sendNewOrderAdminEmail, sendOrderConfirmationEmail, sendOrderRefundedEmail } from './email';
 import { syncOrderStock } from './stock';
 
 const PAYSTACK_BASE = 'https://api.paystack.co';
@@ -90,25 +91,34 @@ export async function markOrderPaid(
 
   await syncOrderStock(order._id);
 
-  // Guest orders have no account to notify
+  // Guest orders have no account to notify in-app, but both guests and signed-in
+  // customers receive an email receipt when they provided an email address.
   if (order.user) {
     await createNotification(order.user, 'Payment Confirmed ✅', paymentConfirmedMessage(amountInPesewas), 'order');
   }
+  await Promise.all([
+    sendOrderConfirmationEmail(order._id),
+    sendNewOrderAdminEmail(order._id),
+  ]);
   return 'paid';
 }
 
 export async function markOrderRefunded(orderId: string) {
   const order = await Order.findById(orderId);
   if (!order) return false;
+  const alreadyRefunded = order.paymentStatus === 'refunded';
   order.paymentStatus = 'refunded';
   await order.save();
-  if (order.user) {
-    await createNotification(
-      order.user,
-      'Refund Processed 💰',
-      'A refund for your order has been successfully processed.',
-      'order',
-    );
+  if (!alreadyRefunded) {
+    if (order.user) {
+      await createNotification(
+        order.user,
+        'Refund Processed 💰',
+        'A refund for your order has been successfully processed.',
+        'order',
+      );
+    }
+    await sendOrderRefundedEmail(order._id);
   }
   return true;
 }
