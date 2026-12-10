@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { Suspense, useState, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -45,13 +46,23 @@ interface AdminReview {
 
 const RATING_FILTERS = [0, 5, 4, 3, 2, 1] as const;
 
-export default function AdminReviewsPage() {
+function AdminReviewsContent() {
+  const searchParams = useSearchParams();
+  const urlSearch = searchParams.get('search');
+  const [prevUrlSearch, setPrevUrlSearch] = useState<string | null>(urlSearch);
   const [reviews, setReviews] = useState<AdminReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(urlSearch ?? '');
   const [ratingFilter, setRatingFilter] = useState<number>(0);
+
+  if (urlSearch !== prevUrlSearch) {
+    setPrevUrlSearch(urlSearch);
+    if (urlSearch !== null) {
+      setSearch(urlSearch);
+    }
+  }
 
   // In-app confirmation dialog & lightbox state
   const [reviewToDelete, setReviewToDelete] = useState<AdminReview | null>(null);
@@ -667,5 +678,13 @@ export default function AdminReviewsPage() {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+export default function AdminReviewsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminReviewsContent />
+    </Suspense>
   );
 }

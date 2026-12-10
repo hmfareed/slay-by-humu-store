@@ -14,12 +14,12 @@ import {
   Menu,
   X,
   Bell,
-  Search,
   MessageSquare,
   Star,
   TriangleAlert
 } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
+import AdminSearchBar from '@/components/admin/AdminSearchBar';
 
 const emptySubscribe = () => () => {};
 
@@ -185,14 +185,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </button>
             
             {/* Search Bar */}
-            <div className="hidden md:flex items-center bg-zinc-100/80 dark:bg-zinc-900/80 rounded-xl px-4 py-2 border border-zinc-200 dark:border-zinc-800 focus-within:ring-2 focus-within:ring-[#C5A059]/40 focus-within:border-[#C5A059]/60 transition-all">
-              <Search size={16} className="text-zinc-400" />
-              <input 
-                type="text" 
-                placeholder="Quick search across atelier..." 
-                className="bg-transparent border-none focus:outline-none text-sm ml-3 w-64 text-zinc-800 dark:text-zinc-200 placeholder-zinc-400 font-sans"
-              />
-            </div>
+            <AdminSearchBar />
           </div>
 
           <div className="flex items-center space-x-4">

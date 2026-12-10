@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { Suspense, useState, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { API_URL } from '@/src/lib/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -53,16 +54,42 @@ const customerPhone = (o: Order) => o.contact?.phone || o.user?.phone || o.guest
 
 const STATUS_TABS = ['all', 'pending', 'processing', 'shipped', 'picked_up', 'delivered', 'cancelled'];
 
-export default function AdminOrdersPage() {
+function AdminOrdersContent() {
+  const searchParams = useSearchParams();
+  const urlSearch = searchParams.get('search');
+  const urlOrderId = searchParams.get('order');
+  const [prevUrlSearch, setPrevUrlSearch] = useState<string | null>(urlSearch);
+  const [prevUrlOrderId, setPrevUrlOrderId] = useState<string | null>(urlOrderId);
+  const [autoOpenedOrderId, setAutoOpenedOrderId] = useState<string | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(urlSearch ?? '');
   const [statusFilter, setStatusFilter] = useState('all');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+
+  if (urlSearch !== prevUrlSearch) {
+    setPrevUrlSearch(urlSearch);
+    if (urlSearch !== null) {
+      setSearch(urlSearch);
+    }
+  }
+
+  if (urlOrderId !== prevUrlOrderId) {
+    setPrevUrlOrderId(urlOrderId);
+    setAutoOpenedOrderId(null);
+  }
+
+  if (urlOrderId && urlOrderId !== autoOpenedOrderId && orders.length > 0) {
+    const match = orders.find((o) => o._id === urlOrderId);
+    if (match) {
+      setAutoOpenedOrderId(urlOrderId);
+      setSelectedOrder(match);
+    }
+  }
   
   // Custom in-app dialog states (NO browser alerts or confirms)
   const [orderToCancel, setOrderToCancel] = useState<string | null>(null);
@@ -240,14 +267,22 @@ export default function AdminOrdersPage() {
     }
   };
 
+  const normalizedSearch = search.trim().toLowerCase();
+  const normalizedIdSearch = normalizedSearch.replace(/^#/, '');
   const filteredOrders = orders.filter(o =>
-    (o._id || '').toLowerCase().includes(search.toLowerCase()) ||
-    (o.user && o.user.name?.toLowerCase().includes(search.toLowerCase())) ||
-        (o.guest?.name?.toLowerCase().includes(search.toLowerCase())) ||
-        (o.contact?.name?.toLowerCase().includes(search.toLowerCase())) ||
-        (o.guest?.email?.toLowerCase().includes(search.toLowerCase())) ||
-        (o.orderNumber?.toLowerCase().includes(search.toLowerCase())) ||
-    (o.shippingAddress?.address && o.shippingAddress.address.toLowerCase().includes(search.toLowerCase()))
+    !normalizedSearch ||
+    (normalizedIdSearch && (o._id || '').toLowerCase().includes(normalizedIdSearch)) ||
+    (normalizedIdSearch && (o.orderNumber || '').toLowerCase().includes(normalizedIdSearch)) ||
+    (o.user && o.user.name?.toLowerCase().includes(normalizedSearch)) ||
+    (o.user && o.user.email?.toLowerCase().includes(normalizedSearch)) ||
+    (o.user && o.user.phone?.toLowerCase().includes(normalizedSearch)) ||
+    (o.guest?.name?.toLowerCase().includes(normalizedSearch)) ||
+    (o.guest?.email?.toLowerCase().includes(normalizedSearch)) ||
+    (o.guest?.phone?.toLowerCase().includes(normalizedSearch)) ||
+    (o.contact?.name?.toLowerCase().includes(normalizedSearch)) ||
+    (o.contact?.email?.toLowerCase().includes(normalizedSearch)) ||
+    (o.contact?.phone?.toLowerCase().includes(normalizedSearch)) ||
+    (o.shippingAddress?.address && o.shippingAddress.address.toLowerCase().includes(normalizedSearch))
   );
 
   const statusBadge = (status: string) => {
@@ -986,5 +1021,13 @@ export default function AdminOrdersPage() {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+export default function AdminOrdersPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminOrdersContent />
+    </Suspense>
   );
 }
