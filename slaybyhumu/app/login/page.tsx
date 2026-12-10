@@ -227,9 +227,19 @@ export default function LoginPage() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <label className="text-xs font-sans font-medium tracking-widest uppercase text-brand-muted">
-                Password
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-sans font-medium tracking-widest uppercase text-brand-muted">
+                  Password
+                </label>
+                {isLogin && (
+                  <Link
+                    href="/forgot-password"
+                    className="text-xs font-sans font-medium text-brand-accent hover:text-brand-accent/80 transition-colors"
+                  >
+                    Forgot password?
+                  </Link>
+                )}
+              </div>
               <input
                 type="password"
                 name="password"

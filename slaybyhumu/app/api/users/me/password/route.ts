@@ -5,6 +5,7 @@ import { rateLimit } from '@/src/server/rateLimit';
 import { publicUser, requireUser, setSession } from '@/src/server/auth';
 import { User } from '@/src/server/models';
 import { passwordError } from '@/src/server/users';
+import { sendPasswordChangedEmail } from '@/src/server/email';
 
 const passwordLimiter = rateLimit({ name: 'password-change', windowMs: 15 * 60 * 1000, max: 10, message: 'Too many password change attempts. Please try again later.' });
 
@@ -35,7 +36,11 @@ export const PUT = handler(async (req) => {
   // A temporary password from the store has now been replaced
   user.mustChangePassword = false;
   user.passwordChangedAt = new Date();
+  user.passwordResetTokenHash = undefined;
+  user.passwordResetExpiresAt = undefined;
   await user.save();
+
+  await sendPasswordChangedEmail({ to: user.email, name: user.name, reason: 'self_change' });
 
   return setSession(NextResponse.json({ message: 'Password changed successfully', user: publicUser(user) }), user);
 });

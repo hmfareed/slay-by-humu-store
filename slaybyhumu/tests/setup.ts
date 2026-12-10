@@ -16,6 +16,8 @@ process.env.PAYSTACK_SECRET_KEY = 'sk_test_dummy';
 process.env.CLOUDINARY_CLOUD_NAME = 'test';
 process.env.CLOUDINARY_API_KEY = 'test';
 process.env.CLOUDINARY_API_SECRET = 'test';
+// Keep outbound Resend calls disabled by default during tests
+delete process.env.RESEND_API_KEY;
 
 beforeAll(async () => {
   // A fresh database per test file

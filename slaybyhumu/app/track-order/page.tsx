@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { API_URL } from '@/src/lib/api';
 import OrderTrackingView, { TrackedOrder } from '@/components/OrderTrackingView';
 
-export default function TrackOrderPage() {
-  const [orderNumber, setOrderNumber] = useState('');
+function TrackOrderContent() {
+  const searchParams = useSearchParams();
+  const [orderNumber, setOrderNumber] = useState(() => (searchParams.get('order') || '').trim().toUpperCase());
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -102,5 +104,19 @@ export default function TrackOrderPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function TrackOrderPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-brand-bg flex items-center justify-center">
+          <div className="w-8 h-8 border-2 border-brand-text/10 border-t-brand-accent rounded-full animate-spin" />
+        </div>
+      }
+    >
+      <TrackOrderContent />
+    </Suspense>
   );
 }

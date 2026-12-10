@@ -4,6 +4,7 @@ import { requireAdmin } from '@/src/server/auth';
 import { User } from '@/src/server/models';
 import { createNotification } from '@/src/server/notifications';
 import { generateTemporaryPassword } from '@/src/server/users';
+import { sendPasswordChangedEmail } from '@/src/server/email';
 
 // POST /api/users/:id/password-reset — give a customer who is locked out a
 // temporary password (admin). The password is returned once, for the admin to
@@ -25,6 +26,8 @@ export const POST = handler<{ id: string }>(async (req, { id }) => {
   user.mustChangePassword = true;
   // Signs the customer out everywhere, in case someone else had their account
   user.passwordChangedAt = new Date();
+  user.passwordResetTokenHash = undefined;
+  user.passwordResetExpiresAt = undefined;
   await user.save();
   console.log(`Admin ${admin.id} reset the password for user ${user._id}`);
 
@@ -34,6 +37,8 @@ export const POST = handler<{ id: string }>(async (req, { id }) => {
     'The store set a temporary password for your account. You will be asked to choose a new one when you next sign in.',
     'account',
   );
+  // The temporary password itself is never emailed; the admin passes it on directly
+  await sendPasswordChangedEmail({ to: user.email, name: user.name, reason: 'admin_reset' });
 
   // Never cached: the response holds a working password
   return json(

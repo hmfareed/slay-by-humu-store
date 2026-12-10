@@ -25,6 +25,9 @@ export interface IUser {
   // Sessions issued before this time are refused, so changing or resetting a
   // password signs out every other device
   passwordChangedAt?: Date;
+  // SHA-256 hash of a one-time self-service password reset token (raw token is never stored)
+  passwordResetTokenHash?: string;
+  passwordResetExpiresAt?: Date;
   // Customer in-app notification preferences (honored by src/server/notifications.ts)
   notificationPreferences?: IUserNotificationPreferences;
   createdAt?: Date;
@@ -42,6 +45,8 @@ const userSchema = new Schema<IUser>(
     isActive: { type: Boolean, default: true },
     mustChangePassword: { type: Boolean, default: false },
     passwordChangedAt: { type: Date },
+    passwordResetTokenHash: { type: String, select: false, index: true },
+    passwordResetExpiresAt: { type: Date, select: false },
     notificationPreferences: {
       orderUpdates: { type: Boolean, default: true },
       promotions: { type: Boolean, default: true },

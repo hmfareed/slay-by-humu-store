@@ -5,6 +5,7 @@ import { sessionResponse } from '@/src/server/auth';
 import { User } from '@/src/server/models';
 import { EMAIL_REGEX } from '@/src/server/orderAccess';
 import { EMAIL_COLLATION, normalizeEmail, passwordError } from '@/src/server/users';
+import { sendWelcomeEmail } from '@/src/server/email';
 
 // Generous because many customers on mobile networks share one public IP
 const registerLimiter = rateLimit({ name: 'register', windowMs: 60 * 60 * 1000, max: 10, message: 'Too many sign-up attempts. Please try again later.' });
@@ -35,6 +36,9 @@ export const POST = handler(async (req) => {
     password: hashedPassword,
     phone: typeof phone === 'string' ? phone.trim().slice(0, 30) : '',
   });
+
+  // Never throws: a mail outage can't block sign-up
+  await sendWelcomeEmail({ to: user.email, name: user.name });
 
   return sessionResponse(user, 201);
 });

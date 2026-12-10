@@ -2,6 +2,7 @@ import { handler, json, fail, readJson } from '@/src/server/http';
 import { requireAdmin } from '@/src/server/auth';
 import { Order, type OrderStatus } from '@/src/server/models';
 import { createNotification } from '@/src/server/notifications';
+import { sendOrderStatusEmail } from '@/src/server/email';
 import { syncOrderStock } from '@/src/server/stock';
 
 const VALID_STATUSES: OrderStatus[] = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
@@ -18,6 +19,7 @@ export const PUT = handler<{ id: string }>(async (req, { id }) => {
   const order = await Order.findById(id);
   if (!order) return fail(404, 'Order not found');
 
+  const previousStatus = order.status;
   order.status = normalizedStatus;
 
   // Cash on Delivery orders are paid when they are delivered. Paystack orders
@@ -44,6 +46,11 @@ export const PUT = handler<{ id: string }>(async (req, { id }) => {
         : `Great news! Your order containing [${itemNames}] has been marked as ${normalizedStatus}. We'll keep you posted on the progress.`;
 
     await createNotification(order.user, title, message, 'order', { settingKey: 'statusUpdate' });
+  }
+
+  // Email both signed-in customers and guests (when an email is on the order)
+  if (previousStatus !== normalizedStatus) {
+    await sendOrderStatusEmail(order._id, normalizedStatus);
   }
 
   return json({ message: `Order status updated to ${normalizedStatus}`, order: await Order.findById(id) });
