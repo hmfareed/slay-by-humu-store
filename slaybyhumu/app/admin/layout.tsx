@@ -42,20 +42,21 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { user, isLoading, logout } = useAuth();
 
   useEffect(() => {
-    // Check if window is below md breakpoint
-    const handleResize = () => {
-      if (window.innerWidth < 768) {
-        setIsMobile(true);
-        setIsSidebarOpen(false);
-      } else {
-        setIsMobile(false);
-        setIsSidebarOpen(true);
-      }
+    const mediaQuery = window.matchMedia('(max-width: 767px)');
+
+    const syncViewport = (mobile: boolean) => {
+      setIsMobile(mobile);
+      setIsSidebarOpen(!mobile);
     };
-    
-    handleResize();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+
+    syncViewport(mediaQuery.matches);
+
+    const handleChange = (e: MediaQueryListEvent) => {
+      syncViewport(e.matches);
+    };
+
+    mediaQuery.addEventListener('change', handleChange);
+    return () => mediaQuery.removeEventListener('change', handleChange);
   }, []);
 
   // The admin pages are hidden from non-admins here; every admin API route
@@ -84,7 +85,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   return (
-    <div className="min-h-screen bg-[#FBFBFA] dark:bg-[#0C0C0C] flex overflow-hidden">
+    <div className="h-screen w-full bg-[#FBFBFA] dark:bg-[#0C0C0C] flex overflow-hidden">
       
       {/* Mobile Sidebar Overlay */}
       <AnimatePresence>
@@ -93,6 +94,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
             onClick={() => setIsSidebarOpen(false)}
             className="fixed inset-0 bg-black/70 backdrop-blur-sm z-40"
           />
@@ -100,12 +102,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </AnimatePresence>
 
       {/* Sidebar */}
-      <motion.aside
-        initial={{ x: isMobile ? '-100%' : 0 }}
-        animate={{ x: isSidebarOpen ? 0 : '-100%' }}
-        transition={{ duration: 0.15, ease: 'easeInOut' }}
-        className="fixed md:relative flex flex-col w-72 h-screen z-50 transition-all 
-          bg-white dark:bg-[#121212] border-r border-zinc-200/80 dark:border-zinc-800/80 shadow-xl md:shadow-none"
+      <aside
+        aria-hidden={!isSidebarOpen}
+        inert={!isSidebarOpen}
+        className={`fixed inset-y-0 left-0 flex flex-col w-72 h-screen z-50
+          bg-white dark:bg-[#121212] border-r border-zinc-200/80 dark:border-zinc-800/80 shadow-xl md:shadow-none
+          transition-transform duration-200 ease-in-out
+          ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'}`}
       >
         <div className="p-6 border-b border-zinc-100 dark:border-zinc-800/60 flex items-center justify-between">
           <Link href="/admin" className="group flex flex-col">
@@ -159,16 +162,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <span className="font-medium text-sm">Logout / Exit</span>
           </button>
         </div>
-      </motion.aside>
+      </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col h-screen overflow-hidden relative">
+      <main
+        className={`flex-1 min-w-0 flex flex-col h-screen overflow-hidden relative
+          transition-[margin-left] duration-200 ease-in-out
+          ${isSidebarOpen ? 'md:ml-72' : 'md:ml-0'}`}
+      >
         
         {/* Top Navbar */}
-        <header className="h-20 bg-white/95 dark:bg-[#121212]/95 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between px-6 z-30 sticky top-0">
+        <header className="h-20 w-full shrink-0 bg-white/95 dark:bg-[#121212]/95 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between px-6 z-30 sticky top-0">
           <div className="flex items-center">
             <button 
+              type="button"
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+              aria-label={isSidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
+              aria-expanded={isSidebarOpen}
               className="mr-4 p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 active:scale-95 transition-all"
             >
               <Menu size={22} />
@@ -199,13 +209,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </header>
 
         {/* Page Content */}
-        <div className="flex-1 overflow-y-auto p-6 md:p-10 scroll-smooth">
+        <div className="flex-1 w-full overflow-y-auto p-6 md:p-10 scroll-smooth">
           <motion.div
             key={pathname}
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25, ease: 'easeOut' }}
-            className="max-w-7xl mx-auto"
+            className="w-full"
           >
             {children}
           </motion.div>
