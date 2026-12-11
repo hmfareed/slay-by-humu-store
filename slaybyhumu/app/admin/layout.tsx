@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -13,13 +13,15 @@ import {
   LogOut, 
   Menu,
   X,
-  Bell,
   MessageSquare,
   Star,
-  TriangleAlert
+  TriangleAlert,
+  ExternalLink,
+  Store
 } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
 import AdminSearchBar from '@/components/admin/AdminSearchBar';
+import AdminNotificationsBell from '@/components/admin/AdminNotificationsBell';
 
 const emptySubscribe = () => () => {};
 
@@ -39,7 +41,33 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobile, setIsMobile] = useState(false);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
   const { user, isLoading, logout } = useAuth();
+
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
+    setIsProfileOpen(false);
+  }
+
+  useEffect(() => {
+    if (!isProfileOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
+        setIsProfileOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsProfileOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isProfileOpen]);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(max-width: 767px)');
@@ -72,8 +100,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }, [isLoading, user, router]);
 
   const handleLogout = () => {
+    setIsProfileOpen(false);
     logout();
   };
+
+  const adminInitials = (user?.name || 'SH')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() || 'SH';
 
   if (!isAdmin) {
     return (
@@ -153,7 +190,20 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           })}
         </nav>
 
-        <div className="p-4 border-t border-zinc-100 dark:border-zinc-800/60">
+        <div className="p-4 border-t border-zinc-100 dark:border-zinc-800/60 space-y-1">
+          <Link
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => isMobile && setIsSidebarOpen(false)}
+            className="flex items-center justify-between w-full px-4 py-2.5 rounded-xl text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white active:scale-[0.98] transition-all duration-150"
+          >
+            <span className="flex items-center">
+              <Store size={17} className="mr-3 text-[#C5A059]" />
+              <span className="font-medium text-sm">View Live Store</span>
+            </span>
+            <ExternalLink size={13} className="text-zinc-400" />
+          </Link>
           <button 
             onClick={handleLogout}
             className="flex items-center w-full px-4 py-3 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 active:scale-[0.98] transition-all duration-150"
@@ -188,15 +238,87 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <AdminSearchBar />
           </div>
 
-          <div className="flex items-center space-x-4">
-            <button className="p-2 relative rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 active:scale-95 transition-all">
-              <Bell size={18} />
-              <span className="absolute top-2 right-2 w-2 h-2 bg-[#C5A059] rounded-full border border-white dark:border-black"></span>
-            </button>
-            <div className="h-10 w-10 rounded-full ring-2 ring-[#C5A059]/30 p-[2px] bg-zinc-100 dark:bg-zinc-900">
-              <div className="w-full h-full bg-zinc-900 dark:bg-zinc-800 rounded-full overflow-hidden flex items-center justify-center text-zinc-100 shadow-sm">
-                <span className="text-xs font-serif font-bold tracking-wider text-[#C5A059]">SH</span>
-              </div>
+          <div className="flex items-center space-x-3">
+            <AdminNotificationsBell />
+
+            {/* Admin Profile Menu */}
+            <div ref={profileMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setIsProfileOpen((prev) => !prev)}
+                aria-label="Admin account menu"
+                aria-expanded={isProfileOpen}
+                aria-haspopup="menu"
+                className="h-10 w-10 rounded-full ring-2 ring-[#C5A059]/30 hover:ring-[#C5A059]/70 p-[2px] bg-zinc-100 dark:bg-zinc-900 active:scale-95 transition-all cursor-pointer"
+              >
+                <div className="w-full h-full bg-zinc-900 dark:bg-zinc-800 rounded-full overflow-hidden flex items-center justify-center text-zinc-100 shadow-sm">
+                  {user?.avatar ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={user.avatar}
+                      alt={user.name || 'Admin'}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span className="text-xs font-serif font-bold tracking-wider text-[#C5A059]">
+                      {adminInitials}
+                    </span>
+                  )}
+                </div>
+              </button>
+
+              {isProfileOpen && (
+                <div
+                  role="menu"
+                  aria-label="Admin account options"
+                  className="absolute right-0 mt-2 w-60 bg-white dark:bg-[#141414] border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden z-50"
+                >
+                  <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800/80">
+                    <p className="text-sm font-semibold text-zinc-900 dark:text-white truncate">
+                      {user?.name || 'Administrator'}
+                    </p>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                      {user?.email}
+                    </p>
+                  </div>
+                  <div className="p-1.5 space-y-0.5">
+                    <Link
+                      href="/admin/settings"
+                      role="menuitem"
+                      onClick={() => setIsProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 hover:text-zinc-900 dark:hover:text-white transition-colors"
+                    >
+                      <Settings size={15} className="text-[#C5A059]" />
+                      Store &amp; Account Settings
+                    </Link>
+                    <Link
+                      href="/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      role="menuitem"
+                      onClick={() => setIsProfileOpen(false)}
+                      className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 hover:text-zinc-900 dark:hover:text-white transition-colors"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Store size={15} className="text-[#C5A059]" />
+                        View Live Storefront
+                      </span>
+                      <ExternalLink size={12} className="text-zinc-400" />
+                    </Link>
+                    <div className="my-1 border-t border-zinc-100 dark:border-zinc-800/80" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleLogout}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors"
+                    >
+                      <LogOut size={15} />
+                      Log Out
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </header>

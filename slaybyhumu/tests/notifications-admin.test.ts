@@ -75,6 +75,26 @@ describe('notifications', () => {
     expect((await call(markRead.PUT, 'PUT', 'x', { token: me.token, params: { id } })).data.isRead).toBe(true);
   });
 
+  it('marks all of the current user’s notifications as read without affecting others', async () => {
+    const me = await createUser();
+    const other = await createUser();
+    await Notification.create([
+      { user: me.id, title: 'One', message: 'First' },
+      { user: me.id, title: 'Two', message: 'Second' },
+      { user: other.id, title: 'Theirs', message: 'Untouched' },
+    ]);
+
+    const res = await call(notifications.PUT, 'PUT', '/api/notifications', { token: me.token });
+    expect(res.status).toBe(200);
+    expect(res.data).toMatchObject({ success: true, modifiedCount: 2 });
+
+    const mine = (await call(notifications.GET, 'GET', '/api/notifications', { token: me.token })).data;
+    expect(mine.every((n: { isRead: boolean }) => n.isRead)).toBe(true);
+
+    const theirs = (await call(notifications.GET, 'GET', '/api/notifications', { token: other.token })).data;
+    expect(theirs[0].isRead).toBe(false);
+  });
+
   it('admins message one customer or all customers', async () => {
     const admin = await createUser({ role: 'admin' });
     const a = await createUser();
