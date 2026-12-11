@@ -1,6 +1,8 @@
 import { handler, json, fail } from '@/src/server/http';
 import { requireUser } from '@/src/server/auth';
 import { Order } from '@/src/server/models';
+import { createNotification } from '@/src/server/notifications';
+import { sendOrderStatusEmail } from '@/src/server/email';
 import { syncOrderStock } from '@/src/server/stock';
 
 // PUT /api/orders/:id/cancel — the owner (if unpaid) or an admin
@@ -28,5 +30,25 @@ export const PUT = handler<{ id: string }>(async (req, { id }) => {
   await order.save();
   // Put back any stock the order was holding
   await syncOrderStock(order._id);
+
+  // Notify registered customers in-app (same behavior as status updates)
+  if (order.user) {
+    const populated = await Order.findById(order._id).populate('items.product', 'name');
+    const itemNames = (populated?.items ?? [])
+      .map((item) => (item.product as unknown as { name?: string } | null)?.name ?? 'Unknown Item')
+      .join(', ');
+
+    await createNotification(
+      order.user,
+      'Order Cancelled',
+      `Your order containing [${itemNames}] has been cancelled.`,
+      'order',
+      { settingKey: 'statusUpdate' },
+    );
+  }
+
+  // Email both signed-in customers and guests (when an email is on the order)
+  await sendOrderStatusEmail(order._id, 'cancelled');
+
   return json(await Order.findById(order._id));
 });

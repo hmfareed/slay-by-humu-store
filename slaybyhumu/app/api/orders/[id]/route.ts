@@ -18,10 +18,15 @@ export const GET = handler<Params>(async (req, { id }) => {
   return json(order);
 });
 
-// DELETE /api/orders/:id (admin)
+// DELETE /api/orders/:id (admin) — only unpaid orders can be deleted so paid
+// and refunded transaction records stay intact for accounting and disputes.
 export const DELETE = handler<Params>(async (req, { id }) => {
   await requireAdmin(req);
-  const order = await Order.findByIdAndDelete(id);
+  const order = await Order.findById(id);
   if (!order) return fail(404, 'Order not found');
+  if (order.paymentStatus !== 'unpaid') {
+    return fail(400, 'Paid or refunded orders cannot be deleted. Cancel or refund them instead.');
+  }
+  await order.deleteOne();
   return json({ success: true, message: 'Order deleted successfully' });
 });

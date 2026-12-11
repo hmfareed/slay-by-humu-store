@@ -16,7 +16,6 @@ import {
   AlertCircle, 
   RefreshCw, 
   Eye, 
-  Trash2, 
   Ban,
   CheckCircle2 
 } from 'lucide-react';
@@ -53,6 +52,8 @@ const customerName = (o: Order, guestFallback = 'Guest Checkout') => {
 };
 const customerEmail = (o: Order) => o.contact?.email || o.user?.email || o.guest?.email || 'N/A';
 const customerPhone = (o: Order) => o.contact?.phone || o.user?.phone || o.guest?.phone || '';
+const displayOrderCode = (o: Pick<Order, '_id' | 'orderNumber'>) => o.orderNumber || `#${o._id.substring(0, 8)}`;
+const formatOrderStatus = (status: string) => (status || 'pending').replace(/_/g, ' ');
 
 const STATUS_TABS = ['all', 'pending', 'processing', 'shipped', 'picked_up', 'delivered', 'cancelled'];
 
@@ -94,11 +95,7 @@ function AdminOrdersContent() {
   }
   
   // Custom in-app dialog states (NO browser alerts or confirms)
-  const [orderToCancel, setOrderToCancel] = useState<string | null>(null);
-  const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
-  const [isDeletingOrder, setIsDeletingOrder] = useState(false);
-  const [showPurgeAllConfirm, setShowPurgeAllConfirm] = useState(false);
-  const [isPurgingAll, setIsPurgingAll] = useState(false);
+  const [orderToCancel, setOrderToCancel] = useState<Order | null>(null);
   
   // In-app floating toast notifications
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -120,11 +117,11 @@ function AdminOrdersContent() {
       }
 
       const params = new URLSearchParams();
-      if (statusFilter !== 'all') params.append('status', statusFilter);
       if (fromDate) params.append('fromDate', fromDate);
       if (toDate) params.append('toDate', toDate);
 
-      const res = await fetch(`${API_URL}/orders/all?${params.toString()}`);
+      const query = params.toString();
+      const res = await fetch(`${API_URL}/orders/all${query ? `?${query}` : ''}`);
 
       if (res.status === 401) {
         setCachedUser(null);
@@ -158,7 +155,7 @@ function AdminOrdersContent() {
 
   useEffect(() => {
     fetchOrders();
-  }, [statusFilter, fromDate, toDate]);
+  }, [fromDate, toDate]);
 
   const handleStatusChange = async (orderId: string, newStatus: string) => {
     setUpdatingId(orderId);
@@ -180,7 +177,7 @@ function AdminOrdersContent() {
         if (selectedOrder && selectedOrder._id === orderId) {
           setSelectedOrder({ ...selectedOrder, ...changes });
         }
-        showToast('success', `Status updated to ${newStatus}`);
+        showToast('success', `Status updated to ${formatOrderStatus(newStatus)}`);
       } else {
         const errorData = await res.json();
         showToast('error', errorData.message || 'Failed to update status');
@@ -193,7 +190,8 @@ function AdminOrdersContent() {
     }
   };
 
-  const handleCancelOrder = async (orderId: string) => {
+  const handleCancelOrder = async (order: Order) => {
+    const orderId = order._id;
     setUpdatingId(orderId);
     try {
       const res = await fetch(`${API_URL}/orders/${orderId}/cancel`, {
@@ -207,7 +205,7 @@ function AdminOrdersContent() {
           setSelectedOrder({ ...selectedOrder, ...changes });
         }
         setOrderToCancel(null);
-        showToast('success', `Order #${orderId.substring(0, 8)} has been cancelled.`);
+        showToast('success', `Order ${displayOrderCode(order)} has been cancelled.`);
       } else {
         const data = await res.json();
         showToast('error', data.message || 'Failed to cancel order');
@@ -220,72 +218,26 @@ function AdminOrdersContent() {
     }
   };
 
-  const handleDeleteSingleOrder = async (orderId: string) => {
-    setIsDeletingOrder(true);
-    try {
-      const res = await fetch(`${API_URL}/orders/${orderId}`, {
-        method: 'DELETE',
-      });
-
-      const data = await res.json();
-      if (res.ok) {
-        setOrders(prev => prev.filter(o => o._id !== orderId));
-        if (selectedOrder && selectedOrder._id === orderId) {
-          setSelectedOrder(null);
-        }
-        setOrderToDelete(null);
-        showToast('success', `Order #${orderId.substring(0, 8)} deleted successfully.`);
-      } else {
-        showToast('error', data.message || 'Failed to delete order');
-      }
-    } catch (error) {
-      console.error(error);
-      showToast('error', 'Network error while deleting order');
-    } finally {
-      setIsDeletingOrder(false);
-    }
-  };
-
-  const handlePurgeAllConfirm = async () => {
-    setIsPurgingAll(true);
-    try {
-      const res = await fetch(`${API_URL}/orders/all`, {
-        method: 'DELETE',
-      });
-      if (res.ok) {
-        setOrders([]);
-        setShowPurgeAllConfirm(false);
-        setSelectedOrder(null);
-        showToast('success', 'All orders have been permanently purged.');
-      } else {
-        const data = await res.json();
-        showToast('error', data.message || 'Failed to purge orders');
-      }
-    } catch (error) {
-      console.error(error);
-      showToast('error', 'Network error while purging orders');
-    } finally {
-      setIsPurgingAll(false);
-    }
-  };
-
   const normalizedSearch = search.trim().toLowerCase();
   const normalizedIdSearch = normalizedSearch.replace(/^#/, '');
-  const filteredOrders = orders.filter(o =>
-    !normalizedSearch ||
-    (normalizedIdSearch && (o._id || '').toLowerCase().includes(normalizedIdSearch)) ||
-    (normalizedIdSearch && (o.orderNumber || '').toLowerCase().includes(normalizedIdSearch)) ||
-    (o.user && o.user.name?.toLowerCase().includes(normalizedSearch)) ||
-    (o.user && o.user.email?.toLowerCase().includes(normalizedSearch)) ||
-    (o.user && o.user.phone?.toLowerCase().includes(normalizedSearch)) ||
-    (o.guest?.name?.toLowerCase().includes(normalizedSearch)) ||
-    (o.guest?.email?.toLowerCase().includes(normalizedSearch)) ||
-    (o.guest?.phone?.toLowerCase().includes(normalizedSearch)) ||
-    (o.contact?.name?.toLowerCase().includes(normalizedSearch)) ||
-    (o.contact?.email?.toLowerCase().includes(normalizedSearch)) ||
-    (o.contact?.phone?.toLowerCase().includes(normalizedSearch)) ||
-    (o.shippingAddress?.address && o.shippingAddress.address.toLowerCase().includes(normalizedSearch))
-  );
+  const filteredOrders = orders.filter(o => {
+    if (statusFilter !== 'all' && o.status !== statusFilter) return false;
+    return (
+      !normalizedSearch ||
+      (normalizedIdSearch && (o._id || '').toLowerCase().includes(normalizedIdSearch)) ||
+      (normalizedIdSearch && (o.orderNumber || '').toLowerCase().includes(normalizedIdSearch)) ||
+      (o.user && o.user.name?.toLowerCase().includes(normalizedSearch)) ||
+      (o.user && o.user.email?.toLowerCase().includes(normalizedSearch)) ||
+      (o.user && o.user.phone?.toLowerCase().includes(normalizedSearch)) ||
+      (o.guest?.name?.toLowerCase().includes(normalizedSearch)) ||
+      (o.guest?.email?.toLowerCase().includes(normalizedSearch)) ||
+      (o.guest?.phone?.toLowerCase().includes(normalizedSearch)) ||
+      (o.contact?.name?.toLowerCase().includes(normalizedSearch)) ||
+      (o.contact?.email?.toLowerCase().includes(normalizedSearch)) ||
+      (o.contact?.phone?.toLowerCase().includes(normalizedSearch)) ||
+      (o.shippingAddress?.address && o.shippingAddress.address.toLowerCase().includes(normalizedSearch))
+    );
+  });
 
   const statusBadge = (status: string) => {
     const s = (status || '').toLowerCase();
@@ -346,12 +298,12 @@ function AdminOrdersContent() {
           </p>
         </div>
         <button 
-          onClick={() => setShowPurgeAllConfirm(true)}
-          disabled={orders.length === 0}
-          className="bg-rose-500/10 hover:bg-rose-500 hover:text-white text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 px-4 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all duration-150 flex items-center gap-2 active:scale-[0.98] self-start sm:self-auto disabled:opacity-40"
+          onClick={fetchOrders}
+          disabled={loading}
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-[#141414] border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-300 hover:border-[#C5A059] hover:text-[#C5A059] active:scale-[0.98] transition-all duration-150 shadow-sm self-start sm:self-auto disabled:opacity-50"
         >
-          <AlertTriangle size={15} />
-          Purge All Orders
+          <RefreshCw size={14} className={loading ? 'animate-spin text-[#C5A059]' : ''} />
+          Refresh Orders
         </button>
       </div>
 
@@ -386,12 +338,10 @@ function AdminOrdersContent() {
                   : 'bg-white dark:bg-[#121212] text-zinc-600 dark:text-zinc-400 border border-zinc-200/80 dark:border-zinc-800/80 hover:border-[#C5A059]/40 hover:text-zinc-900 dark:hover:text-white'
               }`}
             >
-              <span>{tab.replace('_', ' ')}</span>
-              {tab !== 'all' && (
-                <span className={`font-mono text-[11px] tabular-nums px-1.5 py-0.2 rounded-md ${isSelected ? 'bg-zinc-700 text-zinc-200 dark:bg-zinc-300 dark:text-zinc-800' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'}`}>
-                  {count}
-                </span>
-              )}
+              <span>{formatOrderStatus(tab)}</span>
+              <span className={`font-mono text-[11px] tabular-nums px-1.5 py-0.2 rounded-md ${isSelected ? 'bg-zinc-700 text-zinc-200 dark:bg-zinc-300 dark:text-zinc-800' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'}`}>
+                {count}
+              </span>
             </button>
           );
         })}
@@ -448,7 +398,7 @@ function AdminOrdersContent() {
               <div className="flex justify-between items-start">
                 <div>
                   <span className="font-mono text-xs font-bold text-zinc-900 dark:text-white tabular-nums">
-                    #{order._id.substring(0, 8)}
+                    {displayOrderCode(order)}
                   </span>
                   <p className="font-semibold text-zinc-900 dark:text-white text-sm mt-0.5">
                     {customerName(order)}
@@ -456,7 +406,7 @@ function AdminOrdersContent() {
                   <p className="text-xs text-zinc-500">{customerEmail(order)}</p>
                 </div>
                 <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider ${statusBadge(order.status)}`}>
-                  {order.status}
+                  {formatOrderStatus(order.status)}
                 </span>
               </div>
 
@@ -490,7 +440,7 @@ function AdminOrdersContent() {
                 {(order.status === 'pending' || order.status === 'processing') && (
                   <div className="relative group/tooltip">
                     <button
-                      onClick={() => setOrderToCancel(order._id)}
+                      onClick={() => setOrderToCancel(order)}
                       aria-label="Cancel Order"
                       className="w-9 h-9 flex items-center justify-center bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500 hover:text-white active:scale-90 rounded-xl transition-all"
                     >
@@ -502,21 +452,6 @@ function AdminOrdersContent() {
                     </div>
                   </div>
                 )}
-
-                {/* Delete Icon Button */}
-                <div className="relative group/tooltip">
-                  <button
-                    onClick={() => setOrderToDelete(order)}
-                    aria-label="Delete Order"
-                    className="w-9 h-9 flex items-center justify-center bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500 hover:text-white active:scale-90 rounded-xl transition-all"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                  <div className="absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-0.5 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-[10px] font-semibold uppercase tracking-wider rounded-md opacity-0 group-hover/tooltip:opacity-100 transition-all duration-150 pointer-events-none shadow-lg whitespace-nowrap z-30">
-                    Delete
-                    <span className="absolute top-full left-1/2 -translate-x-1/2 -mt-px border-4 border-transparent border-t-zinc-900 dark:border-t-zinc-100" />
-                  </div>
-                </div>
               </div>
             </div>
           ))
@@ -583,7 +518,7 @@ function AdminOrdersContent() {
                 filteredOrders.map((order) => (
                   <tr key={order._id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-900/40 transition-colors group">
                     <td className="px-6 py-4 font-mono font-medium text-xs text-zinc-900 dark:text-white tabular-nums">
-                      #{order._id.substring(0, 8)}
+                      {displayOrderCode(order)}
                     </td>
                     <td className="px-6 py-4">
                       <p className="font-semibold text-zinc-900 dark:text-white text-sm">{customerName(order)}</p>
@@ -649,7 +584,7 @@ function AdminOrdersContent() {
                         {(order.status === 'pending' || order.status === 'processing') && (
                           <div className="relative group/tooltip flex items-center justify-center">
                             <button
-                              onClick={() => setOrderToCancel(order._id)}
+                              onClick={() => setOrderToCancel(order)}
                               aria-label="Cancel Order"
                               className="w-8 h-8 flex items-center justify-center rounded-lg text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10 active:scale-90 transition-all duration-150"
                             >
@@ -661,21 +596,6 @@ function AdminOrdersContent() {
                             </div>
                           </div>
                         )}
-
-                        {/* Delete Icon Button */}
-                        <div className="relative group/tooltip flex items-center justify-center">
-                          <button
-                            onClick={() => setOrderToDelete(order)}
-                            aria-label="Delete Order"
-                            className="w-8 h-8 flex items-center justify-center rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 active:scale-90 transition-all duration-150"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                          <div className="absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-0.5 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-[10px] font-semibold uppercase tracking-wider rounded-md opacity-0 group-hover/tooltip:opacity-100 transition-all duration-150 pointer-events-none shadow-lg whitespace-nowrap z-30">
-                            Delete
-                            <span className="absolute top-full left-1/2 -translate-x-1/2 -mt-px border-4 border-transparent border-t-zinc-900 dark:border-t-zinc-100" />
-                          </div>
-                        </div>
 
                       </div>
                     </td>
@@ -708,7 +628,7 @@ function AdminOrdersContent() {
               <div className="sticky top-0 bg-white/95 dark:bg-[#121212]/95 backdrop-blur-md z-10 p-6 border-b border-zinc-100 dark:border-zinc-800/80 flex justify-between items-center">
                 <div>
                   <h2 className="font-serif text-xl font-semibold text-zinc-900 dark:text-white">Order Details</h2>
-                  <p className="font-mono text-xs text-zinc-500 tabular-nums mt-0.5">#{selectedOrder._id}</p>
+                  <p className="font-mono text-xs text-zinc-500 tabular-nums mt-0.5">{displayOrderCode(selectedOrder)}</p>
                 </div>
                 <button 
                   onClick={() => setSelectedOrder(null)} 
@@ -810,7 +730,7 @@ function AdminOrdersContent() {
                     <h3 className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                       <CreditCard size={13} className="text-[#C5A059]" /> Payment Method
                     </h3>
-                    <p className="font-semibold text-zinc-900 dark:text-white text-xs">{selectedOrder.paymentMethod || 'Direct / Mobile Money'}</p>
+                    <p className="font-semibold text-zinc-900 dark:text-white text-xs">{selectedOrder.paymentMethod || 'Paystack'}</p>
                     <span className={`mt-2 inline-block px-2.5 py-0.5 rounded-full text-[11px] font-medium capitalize ${paymentBadge(selectedOrder.paymentStatus || 'unpaid')}`}>
                       {selectedOrder.paymentStatus || 'unpaid'}
                     </span>
@@ -847,85 +767,20 @@ function AdminOrdersContent() {
                     <option value="cancelled">Cancelled</option>
                   </select>
                   
-                  <div className="grid grid-cols-1 gap-2 pt-1">
-                    {(selectedOrder.status === 'pending' || selectedOrder.status === 'processing') && (
+                  {(selectedOrder.status === 'pending' || selectedOrder.status === 'processing') && (
+                    <div className="grid grid-cols-1 gap-2 pt-1">
                       <button
-                        onClick={() => setOrderToCancel(selectedOrder._id)}
+                        onClick={() => setOrderToCancel(selectedOrder)}
                         className="w-full py-3 bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-xl text-xs font-semibold uppercase tracking-wider hover:bg-amber-100 dark:hover:bg-amber-500/20 active:scale-[0.98] transition-all border border-amber-200 dark:border-amber-500/20"
                       >
                         Cancel Order
                       </button>
-                    )}
-                    <button
-                      onClick={() => setOrderToDelete(selectedOrder)}
-                      className="w-full py-3 bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 rounded-xl text-xs font-semibold uppercase tracking-wider hover:bg-rose-100 dark:hover:bg-rose-500/20 active:scale-[0.98] transition-all border border-rose-200 dark:border-rose-500/20 flex items-center justify-center gap-2"
-                    >
-                      <Trash2 size={14} /> Delete Order Permanently
-                    </button>
-                  </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </motion.div>
           </>
-        )}
-      </AnimatePresence>
-
-      {/* Single Order Deletion Confirmation Dialog (System Modal Popup) */}
-      <AnimatePresence>
-        {orderToDelete && (
-          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => !isDeletingOrder && setOrderToDelete(null)}
-              className="absolute inset-0 bg-black/70 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 10 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 10 }}
-              className="relative w-full max-w-md bg-white dark:bg-[#121212] rounded-2xl p-7 shadow-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden"
-            >
-              <div className="w-12 h-12 rounded-full bg-rose-50 dark:bg-rose-500/10 flex items-center justify-center mb-4 mx-auto text-rose-600">
-                <Trash2 size={22} />
-              </div>
-              <div className="text-center mb-6">
-                <h3 className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-2">Delete Order?</h3>
-                <p className="text-zinc-500 dark:text-zinc-400 text-xs leading-relaxed">
-                  Are you sure you want to permanently delete order <span className="font-mono font-bold text-rose-500 tabular-nums">#{orderToDelete._id.substring(0, 8)}</span>
-                  {orderToDelete.user?.name ? <> for client <span className="font-semibold text-zinc-800 dark:text-zinc-200">{orderToDelete.user.name}</span></> : ''}
-                  {' '}totaling <span className="font-mono font-semibold text-zinc-900 dark:text-white tabular-nums">₵{Number(orderToDelete.totalAmount || 0).toLocaleString()}</span>?
-                </p>
-                <p className="text-rose-600 dark:text-rose-400 text-[11px] font-semibold mt-2.5">
-                  ⚠️ This action cannot be reversed.
-                </p>
-              </div>
-              <div className="flex flex-col gap-2.5">
-                <button
-                  onClick={() => handleDeleteSingleOrder(orderToDelete._id)}
-                  disabled={isDeletingOrder}
-                  className="w-full py-3 bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
-                >
-                  {isDeletingOrder ? (
-                    <>
-                      <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                      Deleting Order...
-                    </>
-                  ) : (
-                    'Yes, Delete Order'
-                  )}
-                </button>
-                <button
-                  onClick={() => setOrderToDelete(null)}
-                  disabled={isDeletingOrder}
-                  className="w-full py-3 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:scale-[0.98] text-zinc-900 dark:text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all disabled:opacity-50"
-                >
-                  No, Keep Order
-                </button>
-              </div>
-            </motion.div>
-          </div>
         )}
       </AnimatePresence>
 
@@ -952,7 +807,7 @@ function AdminOrdersContent() {
               <div className="text-center mb-6">
                 <h3 className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-2">Cancel Transaction?</h3>
                 <p className="text-zinc-500 dark:text-zinc-400 text-xs">
-                  Are you sure you want to cancel order <span className="font-mono font-bold text-amber-500 tabular-nums">#{orderToCancel.substring(0, 8)}</span>? The client will be notified.
+                  Are you sure you want to cancel order <span className="font-mono font-bold text-amber-500 tabular-nums">{displayOrderCode(orderToCancel)}</span>? The client will be notified.
                 </p>
               </div>
               <div className="flex flex-col gap-2.5">
@@ -961,7 +816,7 @@ function AdminOrdersContent() {
                   disabled={!!updatingId}
                   className="w-full py-3 bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-sm"
                 >
-                  {updatingId === orderToCancel ? (
+                  {updatingId === orderToCancel._id ? (
                     <>
                       <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
                       Cancelling...
@@ -975,63 +830,6 @@ function AdminOrdersContent() {
                   className="w-full py-3 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:scale-[0.98] text-zinc-900 dark:text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all"
                 >
                   No, Return
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Purge All Orders Confirmation Dialog (System Modal Popup) */}
-      <AnimatePresence>
-        {showPurgeAllConfirm && (
-          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => !isPurgingAll && setShowPurgeAllConfirm(false)}
-              className="absolute inset-0 bg-black/70 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 10 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 10 }}
-              className="relative w-full max-w-md bg-white dark:bg-[#121212] rounded-2xl p-7 shadow-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden"
-            >
-              <div className="w-12 h-12 rounded-full bg-rose-50 dark:bg-rose-500/10 flex items-center justify-center mb-4 mx-auto text-rose-600">
-                <AlertTriangle size={22} />
-              </div>
-              <div className="text-center mb-6">
-                <h3 className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-2">Purge Entire Ledger?</h3>
-                <p className="text-zinc-500 dark:text-zinc-400 text-xs leading-relaxed">
-                  Are you sure you want to permanently erase <span className="font-mono font-bold text-rose-500 tabular-nums">{orders.length} orders</span> from the database? All records and historical transaction entries will be deleted.
-                </p>
-                <p className="text-rose-600 dark:text-rose-400 text-[11px] font-semibold mt-2.5">
-                  ⚠️ This cannot be undone.
-                </p>
-              </div>
-              <div className="flex flex-col gap-2.5">
-                <button
-                  onClick={handlePurgeAllConfirm}
-                  disabled={isPurgingAll}
-                  className="w-full py-3 bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
-                >
-                  {isPurgingAll ? (
-                    <>
-                      <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                      Purging All Orders...
-                    </>
-                  ) : (
-                    'Yes, Purge All Orders'
-                  )}
-                </button>
-                <button
-                  onClick={() => setShowPurgeAllConfirm(false)}
-                  disabled={isPurgingAll}
-                  className="w-full py-3 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:scale-[0.98] text-zinc-900 dark:text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all disabled:opacity-50"
-                >
-                  No, Keep Orders
                 </button>
               </div>
             </motion.div>

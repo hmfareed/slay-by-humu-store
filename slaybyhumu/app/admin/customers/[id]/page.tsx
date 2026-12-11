@@ -174,8 +174,8 @@ export default function CustomerProfilePage() {
   }
 
   const statusBadge = (status: string) => {
-    const s = status.toLowerCase();
-    if (s === 'delivered') return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20';
+    const s = (status || '').toLowerCase();
+    if (s === 'delivered' || s === 'picked_up') return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20';
     if (s === 'shipped') return 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20';
     if (s === 'cancelled') return 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20';
     return 'bg-[#C5A059]/10 text-[#C5A059] border border-[#C5A059]/30';
@@ -344,7 +344,7 @@ export default function CustomerProfilePage() {
                   user.orders.map((order: any) => (
                     <tr key={order._id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-900/40 transition-colors">
                       <td className="px-6 py-3.5 font-mono font-medium text-xs text-zinc-900 dark:text-white tabular-nums">
-                        #{order._id.substring(0, 8)}
+                        {order.orderNumber || `#${order._id.substring(0, 8)}`}
                       </td>
                       <td className="px-6 py-3.5 text-xs text-zinc-500 tabular-nums">
                         {new Date(order.createdAt).toLocaleDateString()}
@@ -354,7 +354,7 @@ export default function CustomerProfilePage() {
                       </td>
                       <td className="px-6 py-3.5">
                         <span className={`px-2.5 py-1 rounded-full text-xs font-medium capitalize border ${statusBadge(order.status)}`}>
-                          {order.status}
+                          {(order.status || '').replace(/_/g, ' ')}
                         </span>
                       </td>
                       <td className="px-6 py-3.5 text-right font-mono font-semibold text-zinc-900 dark:text-white tabular-nums text-sm">

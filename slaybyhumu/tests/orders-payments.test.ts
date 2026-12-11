@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { call, createUser } from './helpers';
-import { Address, Order, Product, User } from '@/src/server/models';
+import { Address, Notification, Order, Product, User } from '@/src/server/models';
 import * as me from '@/app/api/users/me/route';
 import * as cart from '@/app/api/cart/route';
 import * as orders from '@/app/api/orders/route';
@@ -287,17 +287,22 @@ describe('viewing and managing orders', () => {
     expect((await cancel(owner.token, paid)).status).toBe(400);
     expect((await cancel(admin.token, paid)).status).toBe(200);
 
+    // Cancelling notifies the registered customer in-app
+    const cancelNotifications = await Notification.find({ user: owner.id, title: 'Order Cancelled' });
+    expect(cancelNotifications.length).toBeGreaterThanOrEqual(2);
+
     const shipped = await place();
     await Order.updateOne({ _id: shipped }, { status: 'shipped' });
     expect((await cancel(admin.token, shipped)).status).toBe(400);
   });
 
-  it('admins filter, update status and delete', async () => {
+  it('admins filter, update status (including picked_up), and cannot delete paid orders or purge all', async () => {
     const admin = await createUser({ role: 'admin' });
     const customer = await createUser();
     const placed = await placeGuestOrder([{ product: bob, quantity: 1 }]);
     const id = placed.data.order._id;
 
+    expect('DELETE' in allOrders).toBe(false);
     expect((await call(allOrders.GET, 'GET', '/api/orders/all', { token: customer.token })).status).toBe(403);
     const filtered = await call(allOrders.GET, 'GET', '/api/orders/all?status=pending&paymentStatus=unpaid', { token: admin.token });
     expect(filtered.data.map((o: { _id: string }) => o._id)).toContain(id);
@@ -306,7 +311,16 @@ describe('viewing and managing orders', () => {
     expect((await status({})).status).toBe(400);
     expect((await status({ status: 'teleported' })).status).toBe(400);
     expect((await status({ status: 'Shipped' })).data.order.status).toBe('shipped');
+    expect((await status({ status: 'picked_up' })).data.order.status).toBe('picked_up');
 
+    // Paid or refunded orders cannot be permanently deleted
+    await Order.updateOne({ _id: id }, { paymentStatus: 'paid' });
+    expect((await call(orderById.DELETE, 'DELETE', 'x', { token: admin.token, params: { id } })).status).toBe(400);
+    await Order.updateOne({ _id: id }, { paymentStatus: 'refunded' });
+    expect((await call(orderById.DELETE, 'DELETE', 'x', { token: admin.token, params: { id } })).status).toBe(400);
+
+    // Unpaid orders can still be cleaned up via API
+    await Order.updateOne({ _id: id }, { paymentStatus: 'unpaid' });
     expect((await call(orderById.DELETE, 'DELETE', 'x', { token: admin.token, params: { id } })).status).toBe(200);
     expect((await call(orderById.DELETE, 'DELETE', 'x', { token: admin.token, params: { id } })).status).toBe(404);
   });
