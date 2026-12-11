@@ -136,9 +136,9 @@ export default function LoginPage() {
     'w-full px-0 py-3 bg-transparent border-0 border-b border-brand-text/20 focus:outline-none focus:border-brand-accent transition-colors text-base font-light text-brand-text placeholder:text-brand-muted/60 caret-brand-accent rounded-none';
 
   return (
-    <div className="min-h-screen bg-brand-bg text-brand-text grid grid-cols-1 lg:grid-cols-2 overflow-x-hidden">
-      {/* Left Side — Official Brand Showcase */}
-      <aside className="relative bg-brand-bg text-brand-text flex flex-col justify-between overflow-hidden px-6 py-6 sm:px-10 sm:py-8 lg:px-12 lg:py-10 lg:min-h-screen">
+    <div className="min-h-screen bg-brand-bg text-brand-text grid grid-cols-1 lg:grid-cols-2 overflow-x-clip">
+      {/* Left Side — Fixed Official Brand Showcase (independent of right-side height) */}
+      <aside className="relative bg-brand-bg text-brand-text flex flex-col justify-between overflow-hidden px-6 py-6 sm:px-10 sm:py-8 lg:px-12 lg:py-10 lg:sticky lg:top-0 lg:h-screen lg:self-start">
         {/* Top Bar on Brand Side */}
         <div className="relative z-10 flex items-center justify-between">
           <Link
