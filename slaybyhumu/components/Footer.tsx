@@ -5,6 +5,7 @@ import { Mail, Phone } from 'lucide-react';
 import { useStoreSettings } from '@/src/context/StoreSettingsContext';
 import { formatPhoneDisplay, phoneHref } from '@/src/lib/contact';
 import { SITE_NAME } from '@/src/lib/site';
+import BrandLogo from '@/components/BrandLogo';
 
 export default function Footer() {
   const { settings } = useStoreSettings();
@@ -39,7 +40,12 @@ export default function Footer() {
 
           {/* Brand Info */}
           <div className="lg:col-span-3">
-            <h3 className="text-brand-accent text-sm tracking-[0.15em] font-serif mb-4 uppercase">{brand}</h3>
+            <Link
+              href="/"
+              className="inline-flex items-center mb-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/60 rounded-sm"
+            >
+              <BrandLogo variant="full" size="footer" alt={brand} />
+            </Link>
             <p className="text-sm leading-relaxed max-w-xs text-brand-text mb-4">
               Luxury raw hair and extensions crafted with artistry, worn with elegance.
             </p>

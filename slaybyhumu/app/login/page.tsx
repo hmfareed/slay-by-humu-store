@@ -2,12 +2,12 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import BrandLogo from '@/components/BrandLogo';
 
 import { useNotification } from '@/src/context/NotificationContext';
 import { useAuth } from '@/src/context/AuthContext';
@@ -163,24 +163,7 @@ export default function LoginPage() {
           className="relative z-10 my-6 sm:my-8 lg:my-auto flex items-center justify-center"
         >
           <div className="w-full max-w-[320px] sm:max-w-[400px] lg:max-w-[500px]">
-            <Image
-              src="/logo-light-v2.png"
-              alt="Slay By Humu — Premium Wigs"
-              width={1167}
-              height={829}
-              priority
-              sizes="(max-width: 1024px) 85vw, 42vw"
-              className="w-full h-auto select-none block dark:hidden"
-            />
-            <Image
-              src="/logo-dark-v2.png"
-              alt="Slay By Humu — Premium Wigs"
-              width={1167}
-              height={829}
-              priority
-              sizes="(max-width: 1024px) 85vw, 42vw"
-              className="w-full h-auto select-none hidden dark:block"
-            />
+            <BrandLogo variant="full" size="showcase" className="w-full" highPriority />
           </div>
         </motion.div>
 

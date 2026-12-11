@@ -7,6 +7,7 @@ import { Home, LayoutGrid, ShoppingBag, Heart, UserCircle, X, Download } from 'l
 import { useCartStore } from '@/src/store/cartStore';
 import { useWishlistStore } from '@/src/store/wishlistStore';
 import { usePWAStore } from '@/src/store/pwaStore';
+import BrandLogo from '@/components/BrandLogo';
 
 const tabs = [
   { href: '/', label: 'Home', icon: Home },
@@ -67,13 +68,13 @@ export default function SlideOutNav() {
       {/* Drawer */}
       <div className="relative h-full w-full max-w-[280px] sm:max-w-xs bg-brand-panel shadow-2xl flex flex-col border-r border-brand-text/5 z-10 animate-in slide-in-from-left duration-300">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-brand-text/5">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-brand-text/5">
           <Link
             href="/"
             onClick={handleClose}
-            className="text-2xl font-serif font-bold tracking-tighter text-brand-accent block"
+            className="inline-flex items-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/60 rounded-sm"
           >
-            SLAY BY HUMU
+            <BrandLogo variant="compact" size="drawer" />
           </Link>
           <button
             onClick={handleClose}

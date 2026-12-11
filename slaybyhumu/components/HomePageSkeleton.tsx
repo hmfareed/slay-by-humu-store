@@ -8,9 +8,9 @@ export default function HomePageSkeleton() {
       <header className="sticky top-0 z-50 bg-brand-bg border-b border-brand-text/5">
         <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12">
           {/* Logo + icons row */}
-          <div className="flex items-center justify-between py-5">
+          <div className="flex items-center justify-between py-2.5 md:py-3">
             {/* Logo placeholder */}
-            <div className="skeleton-shimmer rounded-md h-9 w-48" />
+            <div className="skeleton-shimmer rounded-md h-11 sm:h-12 md:h-14 w-24 md:w-28" />
             {/* Icon placeholders */}
             <div className="flex items-center gap-6">
               <div className="skeleton-shimmer rounded-full h-5 w-5" />

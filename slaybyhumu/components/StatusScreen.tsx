@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import BrandLogo from '@/components/BrandLogo';
 
 // The shared look of the "page not found" and error pages: the store's
 // wordmark, a large serif mark, a short explanation and clear ways onward.
@@ -20,9 +21,12 @@ export function StatusScreen({
   return (
     <main className="min-h-screen flex flex-col bg-brand-bg text-brand-text font-sans">
       <header className="border-b border-brand-text/5">
-        <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-5">
-          <Link href="/" className="text-3xl font-bold tracking-tighter">
-            Slay by Humu<span className="text-brand-accent">.</span>
+        <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-2.5 md:py-3">
+          <Link
+            href="/"
+            className="inline-flex items-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/60 rounded-sm"
+          >
+            <BrandLogo variant="compact" size="nav" highPriority />
           </Link>
         </div>
       </header>

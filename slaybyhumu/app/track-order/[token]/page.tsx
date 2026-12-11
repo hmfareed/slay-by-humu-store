@@ -7,6 +7,7 @@ import { Loader2 } from 'lucide-react';
 import { API_URL } from '@/src/lib/api';
 import { getGuestOrders } from '@/src/lib/guestOrders';
 import OrderTrackingView, { TrackedOrder } from '@/components/OrderTrackingView';
+import BrandLogo from '@/components/BrandLogo';
 
 export default function TrackOrderByTokenPage() {
   const { token } = useParams<{ token: string }>();
@@ -34,8 +35,11 @@ export default function TrackOrderByTokenPage() {
   return (
     <div className="min-h-screen bg-brand-bg px-4 py-20 md:py-28">
       <div className="max-w-2xl mx-auto">
-        <Link href="/" className="inline-block text-2xl font-bold tracking-tighter mb-10">
-          Slay by Humu<span className="text-brand-accent">.</span>
+        <Link
+          href="/"
+          className="inline-flex items-center mb-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/60 rounded-sm"
+        >
+          <BrandLogo variant="compact" size="drawer" highPriority />
         </Link>
 
         {!order && !error && (

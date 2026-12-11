@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/src/context/AuthContext';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import BrandLogo from '@/components/BrandLogo';
 import { ShoppingBag, User, Menu, ArrowLeft } from 'lucide-react';
 import ImageLoupe from '@/components/ImageLoupe';
 import MagneticButton from '@/components/MagneticButton';
@@ -175,8 +176,8 @@ export default function ProductDetail() {
     <div className="min-h-screen bg-brand-bg text-brand-text flex flex-col">
       {/* Luxury Navbar */}
       <nav className="sticky top-0 z-50 bg-brand-bg border-b border-brand-text/5 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-5 flex justify-between items-center">
-          <div className="flex items-center gap-4">
+        <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-2.5 md:py-3 flex justify-between items-center">
+          <div className="flex items-center gap-3 md:gap-4">
             <button
               onClick={handleOpenNav}
               className="hidden md:flex p-1 -ml-1 rounded-full hover:text-brand-accent transition-colors items-center justify-center text-brand-text"
@@ -185,8 +186,11 @@ export default function ProductDetail() {
             >
               <Menu className="w-6 h-6" />
             </button>
-            <Link href="/" className="text-3xl font-serif font-bold tracking-tighter text-brand-accent">
-              Slay By Humu
+            <Link
+              href="/"
+              className="inline-flex items-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/60 rounded-sm"
+            >
+              <BrandLogo variant="compact" size="nav" highPriority />
             </Link>
           </div>
           
