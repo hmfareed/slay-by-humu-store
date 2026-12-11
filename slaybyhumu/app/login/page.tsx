@@ -149,14 +149,8 @@ export default function LoginPage() {
             Back to store
           </Link>
 
-          {/* Mobile quick actions */}
-          <div className="flex items-center gap-5 lg:hidden">
-            <Link
-              href="/products"
-              className="text-xs font-sans uppercase tracking-[0.18em] text-brand-muted hover:text-brand-accent transition-colors"
-            >
-              Shop
-            </Link>
+          {/* Mobile theme toggle */}
+          <div className="flex items-center lg:hidden">
             <ThemeToggle variant="icon" />
           </div>
         </div>
@@ -198,26 +192,14 @@ export default function LoginPage() {
       </aside>
 
       {/* Right Side — Flat on the Page Form */}
-      <main className="bg-brand-bg flex flex-col lg:min-h-screen lg:border-l lg:border-brand-text/10">
-        {/* Desktop Top Utility Bar */}
-        <header className="hidden lg:flex items-center justify-end gap-8 px-12 py-10">
-          <Link
-            href="/"
-            className="text-xs font-sans font-medium uppercase tracking-[0.18em] text-brand-muted hover:text-brand-accent transition-colors"
-          >
-            Home
-          </Link>
-          <Link
-            href="/products"
-            className="text-xs font-sans font-medium uppercase tracking-[0.18em] text-brand-muted hover:text-brand-accent transition-colors"
-          >
-            Shop
-          </Link>
+      <main className="relative bg-brand-bg flex flex-col lg:min-h-screen lg:border-l lg:border-brand-text/10">
+        {/* Desktop Top-Right Theme Toggle (aligned with Back to store on the left) */}
+        <header className="hidden lg:flex items-center justify-end lg:absolute lg:top-10 lg:right-12 z-10">
           <ThemeToggle variant="icon" />
         </header>
 
         {/* Centered Flat Form Area (no card, no box shadow, no floating container) */}
-        <div className="flex-1 flex items-center justify-center px-6 py-10 sm:px-10 md:px-16 lg:px-16 lg:pb-16 lg:pt-2">
+        <div className="flex-1 flex items-center justify-center px-6 py-10 sm:px-10 md:px-16 lg:px-16 lg:pt-24 lg:pb-10">
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
