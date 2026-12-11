@@ -35,6 +35,12 @@ export interface IOrderContact {
   phone: string;
 }
 
+export interface IOrderFulfillment {
+  courierName?: string;
+  courierPhone?: string;
+  trackingNumber?: string;
+}
+
 export interface IOrder {
   _id: Types.ObjectId;
   user?: Types.ObjectId | null;
@@ -67,6 +73,10 @@ export interface IOrder {
   // Paid, but at least one line could not be taken from stock because it sold
   // out between checkout and payment. An admin has to restock or refund.
   stockShortfall?: boolean;
+  // Courier/rider details entered by an admin when dispatching the order
+  fulfillment?: IOrderFulfillment;
+  // Private internal staff notes (never exposed to customers; select: false)
+  adminNotes?: string;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -115,6 +125,12 @@ const orderSchema = new Schema<IOrder>(
     accessTokenHash: { type: String, select: false, index: true },
     stockTracked: { type: Boolean, default: false },
     stockShortfall: { type: Boolean, default: false },
+    fulfillment: {
+      courierName: { type: String, trim: true, default: '' },
+      courierPhone: { type: String, trim: true, default: '' },
+      trackingNumber: { type: String, trim: true, default: '' },
+    },
+    adminNotes: { type: String, trim: true, select: false, default: '' },
   },
   { timestamps: true },
 );

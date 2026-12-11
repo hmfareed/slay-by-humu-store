@@ -38,6 +38,21 @@ export function phoneHref(phone?: string | null): string {
 export const whatsappLink = (text?: string, phone?: string | null) =>
   `https://wa.me/${normalizeWhatsAppPhone(phone)}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
 
+// A wa.me link to message a customer directly from the admin panel.
+// Returns null if the customer has no valid phone number (never falls back to the store's own number).
+export function customerWhatsappLink(phone?: string | null, text?: string): string | null {
+  const digits = (phone || '').replace(/\D/g, '');
+  if (!digits) return null;
+  let normalized: string | null = null;
+  if (digits.length === 10 && digits.startsWith('0')) {
+    normalized = `233${digits.slice(1)}`;
+  } else if (digits.length >= 9 && digits.length <= 15) {
+    normalized = digits;
+  }
+  if (!normalized) return null;
+  return `https://wa.me/${normalized}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
+}
+
 // The message the contact form drafts in WhatsApp
 export function contactMessage({
   name,
