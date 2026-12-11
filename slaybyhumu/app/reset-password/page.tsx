@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { CheckCircle2, KeyRound, XCircle } from 'lucide-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import BrandLogo from '@/components/BrandLogo';
 import { useNotification } from '@/src/context/NotificationContext';
 import { API_URL } from '@/src/lib/api';
 
@@ -60,9 +61,12 @@ function ResetPasswordContent() {
   return (
     <div className="min-h-screen overflow-x-hidden flex flex-col">
       <nav className="sticky top-0 z-50 bg-brand-bg border-b border-brand-text/5">
-        <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-5 flex justify-between items-center">
-          <Link href="/" className="text-3xl font-bold tracking-tighter">
-            Slay by Humu<span className="text-brand-accent">.</span>
+        <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-2.5 md:py-3 flex justify-between items-center">
+          <Link
+            href="/"
+            className="inline-flex items-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/60 rounded-sm"
+          >
+            <BrandLogo variant="compact" size="nav" highPriority />
           </Link>
           <div className="flex gap-6 md:gap-10 text-[15px] font-sans font-medium items-center">
             <Link href="/products" className="hover:text-brand-accent transition-colors">Shop</Link>

@@ -11,6 +11,7 @@ import SearchBar from '@/components/SearchBar';
 import QuickViewModal from '@/components/QuickViewModal';
 import Footer from '@/components/Footer';
 import HomePageSkeleton from '@/components/HomePageSkeleton';
+import BrandLogo from '@/components/BrandLogo';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
 import { useCartBump, triggerFlyToCart } from '@/components/CartFlyAnimation';
@@ -145,7 +146,7 @@ export default function HomePage() {
       <header className="sticky top-0 z-50 bg-brand-bg/95 backdrop-blur-md border-b border-brand-text/5">
         <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12">
           {/* Top bar */}
-          <div className="flex items-center justify-between py-4 md:py-5 gap-4">
+          <div className="flex items-center justify-between py-2.5 md:py-3 gap-4">
             <div className="flex items-center gap-3">
               <button
                 onClick={() => window.dispatchEvent(new Event('open-nav-menu'))}
@@ -155,8 +156,11 @@ export default function HomePage() {
               >
                 <Menu className="w-6 h-6" />
               </button>
-              <Link href="/" className="text-2xl sm:text-3xl md:text-4xl font-serif font-bold tracking-tighter text-brand-accent whitespace-nowrap">
-                SLAY BY HUMU
+              <Link
+                href="/"
+                className="inline-flex items-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/60 rounded-sm"
+              >
+                <BrandLogo variant="compact" size="nav" highPriority />
               </Link>
             </div>
 
@@ -331,8 +335,9 @@ export default function HomePage() {
         </section>
       ) : (
         <section className="relative w-full py-20 md:py-28 px-4 md:px-8 text-center bg-brand-panel border-b border-brand-text/5 flex flex-col items-center justify-center">
-          <span className="text-brand-accent text-xs font-sans uppercase tracking-[0.3em] mb-3">Exquisite Luxury</span>
-          <h2 className="text-4xl md:text-5xl font-serif text-brand-text mb-4">SLAY BY HUMU</h2>
+          <span className="text-brand-accent text-xs font-sans uppercase tracking-[0.3em] mb-4">Exquisite Luxury</span>
+          <h2 className="sr-only">SLAY BY HUMU</h2>
+          <BrandLogo variant="full" size="banner" className="mb-6" />
           <p className="text-brand-muted max-w-md mx-auto mb-8 font-light text-sm">
             Curated raw hair collections crafted for unmatched beauty and elegance.
           </p>
@@ -516,8 +521,9 @@ export default function HomePage() {
 
       {/* ─── FOOTER BANNER ─── */}
       <section className="py-20 md:py-28 px-4 md:px-8 text-center bg-brand-panel border-t border-brand-text/5 mb-16 md:mb-0">
-        <div>
-          <h2 className="text-4xl md:text-6xl font-serif tracking-tighter mb-4 text-brand-accent">Slay By Humu.</h2>
+        <div className="flex flex-col items-center">
+          <h2 className="sr-only">Slay By Humu</h2>
+          <BrandLogo variant="full" size="banner" className="mb-6" />
           <p className="text-brand-muted font-sans font-light text-lg max-w-lg mx-auto mb-10">
             Premium raw hair collections masterfully crafted for flawless presentation and commanding elegance.
           </p>

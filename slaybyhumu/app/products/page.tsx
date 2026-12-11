@@ -4,6 +4,7 @@ import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import BrandLogo from '@/components/BrandLogo';
 import { ShoppingBag, User, Menu, Filter, X, Plus } from 'lucide-react';
 import QuickViewModal from '@/components/QuickViewModal';
 import { useCartStore } from '@/src/store/cartStore';
@@ -95,9 +96,9 @@ function ProductsContent() {
   return (
     <div className="min-h-screen bg-brand-bg text-brand-text pb-32">
       {/* Luxury Navbar */}
-      <nav className="sticky top-0 z-50 bg-brand-bg  border-b border-brand-text/5">
-        <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-5 flex justify-between items-center">
-          <div className="flex items-center gap-4">
+      <nav className="sticky top-0 z-50 bg-brand-bg border-b border-brand-text/5">
+        <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-2.5 md:py-3 flex justify-between items-center">
+          <div className="flex items-center gap-3 md:gap-4">
             <button
               onClick={() => window.dispatchEvent(new Event('open-nav-menu'))}
               className="hidden md:flex p-2 -ml-2 rounded-full hover:bg-brand-panel hover:text-brand-accent transition-colors items-center justify-center text-brand-text"
@@ -105,8 +106,11 @@ function ProductsContent() {
             >
               <Menu className="w-6 h-6" />
             </button>
-            <Link href="/" className="text-3xl font-serif font-bold tracking-tighter text-brand-accent">
-              SLAY BY HUMU
+            <Link
+              href="/"
+              className="inline-flex items-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/60 rounded-sm"
+            >
+              <BrandLogo variant="compact" size="nav" highPriority />
             </Link>
           </div>
           
