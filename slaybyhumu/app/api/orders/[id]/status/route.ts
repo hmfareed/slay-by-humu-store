@@ -1,11 +1,17 @@
 import { handler, json, fail, readJson } from '@/src/server/http';
 import { requireAdmin } from '@/src/server/auth';
-import { Order, type OrderStatus } from '@/src/server/models';
+import { ORDER_STATUSES, Order, type OrderStatus } from '@/src/server/models';
 import { createNotification } from '@/src/server/notifications';
 import { sendOrderStatusEmail } from '@/src/server/email';
 import { syncOrderStock } from '@/src/server/stock';
 
-const VALID_STATUSES: OrderStatus[] = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
+const VALID_STATUSES: readonly OrderStatus[] = ORDER_STATUSES;
+
+const formatStatusLabel = (status: OrderStatus) =>
+  status
+    .split('_')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
 
 // PUT /api/orders/:id/status — change an order's status and notify the customer (admin)
 export const PUT = handler<{ id: string }>(async (req, { id }) => {
@@ -39,11 +45,12 @@ export const PUT = handler<{ id: string }>(async (req, { id }) => {
       .map((item) => (item.product as unknown as { name?: string } | null)?.name ?? 'Unknown Item')
       .join(', ');
 
-    const title = `Order ${normalizedStatus.charAt(0).toUpperCase() + normalizedStatus.slice(1)}`;
+    const statusLabel = formatStatusLabel(normalizedStatus);
+    const title = `Order ${statusLabel}`;
     const message =
       normalizedStatus === 'cancelled'
         ? `Your order containing [${itemNames}] has been cancelled.`
-        : `Great news! Your order containing [${itemNames}] has been marked as ${normalizedStatus}. We'll keep you posted on the progress.`;
+        : `Great news! Your order containing [${itemNames}] has been marked as ${statusLabel.toLowerCase()}. We'll keep you posted on the progress.`;
 
     await createNotification(order.user, title, message, 'order', { settingKey: 'statusUpdate' });
   }

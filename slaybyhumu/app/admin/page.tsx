@@ -75,7 +75,7 @@ export default function AdminDashboard() {
 
   const statusBadge = (status: string) => {
     const s = (status || '').toLowerCase();
-    if (s === 'delivered' || s === 'completed') {
+    if (s === 'delivered' || s === 'picked_up' || s === 'completed') {
       return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20';
     }
     if (s === 'pending') {
@@ -305,7 +305,7 @@ export default function AdminDashboard() {
           {stats?.recentActivity?.length > 0 ? stats.recentActivity.map((order: any) => (
             <div key={order._id} className="p-4 flex justify-between items-center hover:bg-zinc-50/50 dark:hover:bg-zinc-900/50 transition-colors">
               <div>
-                <p className="font-mono text-xs font-bold text-zinc-900 dark:text-white tabular-nums">#{order._id.substring(0, 8)}</p>
+                <p className="font-mono text-xs font-bold text-zinc-900 dark:text-white tabular-nums">{order.orderNumber || `#${order._id.substring(0, 8)}`}</p>
                 <p className="text-[11px] text-zinc-500 mt-0.5 tabular-nums">
                   {new Date(order.createdAt).toLocaleDateString()} {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </p>
@@ -313,7 +313,7 @@ export default function AdminDashboard() {
               <div className="text-right">
                 <p className="font-mono text-sm font-semibold text-zinc-900 dark:text-white tabular-nums">₵{Number(order.totalAmount || 0).toLocaleString()}</p>
                 <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wider ${statusBadge(order.status)}`}>
-                  {order.status}
+                  {(order.status || '').replace(/_/g, ' ')}
                 </span>
               </div>
             </div>
@@ -337,14 +337,14 @@ export default function AdminDashboard() {
               {stats?.recentActivity?.length > 0 ? stats.recentActivity.map((order: any) => (
                 <tr key={order._id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-900/40 transition-colors">
                   <td className="px-6 py-4 font-mono font-medium text-xs text-zinc-900 dark:text-white tabular-nums">
-                    #{order._id.substring(0, 8)}
+                    {order.orderNumber || `#${order._id.substring(0, 8)}`}
                   </td>
                   <td className="px-6 py-4 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
                     {new Date(order.createdAt).toLocaleDateString()} at {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </td>
                   <td className="px-6 py-4">
                     <span className={`px-2.5 py-1 rounded-full text-xs font-medium capitalize ${statusBadge(order.status)}`}>
-                      {order.status}
+                      {(order.status || '').replace(/_/g, ' ')}
                     </span>
                   </td>
                   <td className="px-6 py-4 text-right font-mono font-medium text-zinc-900 dark:text-white tabular-nums">

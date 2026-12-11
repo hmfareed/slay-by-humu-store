@@ -26,10 +26,3 @@ export const GET = handler(async (req) => {
     .sort({ createdAt: -1 });
   return json(orders);
 });
-
-// DELETE /api/orders/all — delete every order (admin)
-export const DELETE = handler(async (req) => {
-  await requireAdmin(req);
-  await Order.deleteMany({});
-  return json({ message: 'All orders have been deleted' });
-});
