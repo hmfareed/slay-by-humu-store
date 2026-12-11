@@ -6,6 +6,7 @@ import { clearSession, publicUser, requireUser } from '@/src/server/auth';
 import { deleteAccount } from '@/src/server/accountDeletion';
 import {
   DEFAULT_USER_NOTIFICATION_PREFERENCES,
+  Order,
   User,
   type IUserNotificationPreferences,
 } from '@/src/server/models';
@@ -50,10 +51,14 @@ const normalizeNotificationPrefs = (
 // GET /api/users/me — current user profile (without password)
 export const GET = handler(async (req) => {
   const authUser = await requireUser(req);
-  const user = await User.findById(authUser.id).select('-password').lean();
+  const [user, hasPreviousOrder] = await Promise.all([
+    User.findById(authUser.id).select('-password').lean(),
+    Order.exists({ user: authUser.id }),
+  ]);
   if (!user) return fail(404, 'User not found');
   return json({
     ...user,
+    hasOrders: !!hasPreviousOrder,
     notificationPreferences: normalizeNotificationPrefs(user.notificationPreferences),
   });
 });
