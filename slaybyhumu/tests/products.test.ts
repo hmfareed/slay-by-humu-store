@@ -116,6 +116,56 @@ describe('products', () => {
     expect((await call(productById.DELETE, 'DELETE', `/api/products/${id}`, opts)).status).toBe(200);
     expect((await call(productById.GET, 'GET', `/api/products/${id}`, { params: { id } })).status).toBe(404);
   });
+
+  it('preserves, reorders, and appends up to 5 images when editing with existingImages', async () => {
+    const f = form({ name: 'Multi', description: 'Wig', price: '400', category: 'Curly' });
+    f.append('images', fakeImage('one.jpg'));
+    f.append('images', fakeImage('two.jpg'));
+    const created = await call(products.POST, 'POST', '/api/products', { token: admin.token, form: f });
+    expect(created.status).toBe(201);
+    const id = created.data._id;
+    const [img1, img2] = created.data.images as string[];
+
+    // Reorder existing, drop untrusted external URL, and append a new upload
+    const editForm = form({
+      name: 'Multi',
+      existingImages: JSON.stringify([img2, 'https://evil.example/fake.jpg', img1]),
+    });
+    editForm.append('images', fakeImage('three.jpg'));
+    const updated = await call(productById.PUT, 'PUT', `/api/products/${id}`, {
+      token: admin.token,
+      form: editForm,
+      params: { id },
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.data.images).toEqual([img2, img1, 'https://res.cloudinary.com/test/three.jpg']);
+
+    // Cannot remove all images without uploading a replacement
+    const emptyForm = form({ existingImages: JSON.stringify([]) });
+    expect(
+      (await call(productById.PUT, 'PUT', `/api/products/${id}`, { token: admin.token, form: emptyForm, params: { id } })).status,
+    ).toBe(400);
+
+    // Cannot exceed 5 total images (3 kept + 3 new = 6)
+    const tooManyForm = form({ existingImages: JSON.stringify(updated.data.images) });
+    for (let i = 0; i < 3; i++) tooManyForm.append('images', fakeImage(`extra-${i}.jpg`));
+    expect(
+      (await call(productById.PUT, 'PUT', `/api/products/${id}`, { token: admin.token, form: tooManyForm, params: { id } })).status,
+    ).toBe(400);
+  });
+
+  it('supports admin quick inline stock updates via PATCH', async () => {
+    const created = await createProduct({ name: 'Stocked', price: '200', stock: '5' });
+    const id = created.data._id;
+
+    expect((await call(productById.PATCH, 'PATCH', `/api/products/${id}`, { token: customer.token, params: { id }, body: { stock: 10 } })).status).toBe(403);
+    expect((await call(productById.PATCH, 'PATCH', `/api/products/${id}`, { token: admin.token, params: { id }, body: { stock: -1 } })).status).toBe(400);
+    expect((await call(productById.PATCH, 'PATCH', `/api/products/${id}`, { token: admin.token, params: { id }, body: { stock: 2.5 } })).status).toBe(400);
+
+    const res = await call(productById.PATCH, 'PATCH', `/api/products/${id}`, { token: admin.token, params: { id }, body: { stock: 12 } });
+    expect(res.status).toBe(200);
+    expect(res.data.stock).toBe(12);
+  });
 });
 
 describe('categories', () => {
