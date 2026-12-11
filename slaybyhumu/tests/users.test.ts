@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { call, createUser, sessionCookie } from './helpers';
+import { Order, Product } from '@/src/server/models';
 import * as register from '@/app/api/users/register/route';
 import * as login from '@/app/api/users/login/route';
 import * as me from '@/app/api/users/me/route';
@@ -75,12 +76,25 @@ describe('profile', () => {
     expect((await call(me.GET, 'GET', '/api/users/me', { token })).status).toBe(401);
   });
 
-  it('returns the profile without the password', async () => {
-    const { token, user } = await createUser();
-    const res = await call(me.GET, 'GET', '/api/users/me', { token });
-    expect(res.status).toBe(200);
-    expect(res.data.email).toBe(user.email);
-    expect(res.data.password).toBeUndefined();
+  it('returns the profile without the password and reports whether the customer has previous orders', async () => {
+    const { token, user, id } = await createUser();
+    const firstRes = await call(me.GET, 'GET', '/api/users/me', { token });
+    expect(firstRes.status).toBe(200);
+    expect(firstRes.data.email).toBe(user.email);
+    expect(firstRes.data.password).toBeUndefined();
+    expect(firstRes.data.hasOrders).toBe(false);
+
+    const product = await Product.create({ name: 'Luxury Wig', description: 'x', price: 500, category: 'Wigs', stock: 5 });
+    await Order.create({
+      user: id,
+      items: [{ product: product._id, quantity: 1, price: 500 }],
+      totalAmount: 500,
+      shippingAddress: { address: '12 Oxford St', city: 'Accra', region: 'Greater Accra', country: 'Ghana' },
+    });
+
+    const returningRes = await call(me.GET, 'GET', '/api/users/me', { token });
+    expect(returningRes.status).toBe(200);
+    expect(returningRes.data.hasOrders).toBe(true);
   });
 
   it('updates the profile but not to an email already in use', async () => {

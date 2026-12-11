@@ -38,7 +38,7 @@ type SavedAddress = {
   isDefault: boolean;
 };
 
-type Profile = { name?: string; email?: string; phone?: string };
+type Profile = { name?: string; email?: string; phone?: string; hasOrders?: boolean };
 
 const EMPTY_FORM: CheckoutFormValues = { name: '', email: '', phone: '', region: '', city: '', address: '', instructions: '' };
 
@@ -74,6 +74,7 @@ export default function CheckoutPage() {
   // The account whose saved details have been loaded; until then the form waits
   const [profileLoadedFor, setProfileLoadedFor] = useState<string | null>(null);
   const [contactPrefilled, setContactPrefilled] = useState(false);
+  const [isReturningCustomer, setIsReturningCustomer] = useState(false);
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState('');
   const [saveToProfile, setSaveToProfile] = useState(false);
@@ -115,7 +116,10 @@ export default function CheckoutPage() {
     let cancelled = false;
     (async () => {
       try {
-        const [meRes, addrRes] = await Promise.all([fetch(`${API_URL}/users/me`), fetch(`${API_URL}/addresses`)]);
+        const [meRes, addrRes] = await Promise.all([
+          fetch(`${API_URL}/users/me`, { cache: 'no-store' }),
+          fetch(`${API_URL}/addresses`, { cache: 'no-store' }),
+        ]);
         const me: Profile | null = meRes.ok ? await meRes.json() : null;
         const addrs: SavedAddress[] = addrRes.ok ? await addrRes.json() : [];
         if (cancelled) return;
@@ -126,6 +130,7 @@ export default function CheckoutPage() {
 
         prefill({ name: me?.name, email: me?.email, phone: me?.phone || chosen?.phone });
         setContactPrefilled(!!me);
+        setIsReturningCustomer(Boolean(me?.hasOrders));
         if (chosen) {
           setSelectedAddressId(chosen._id);
           prefill(addressFields(chosen));
@@ -134,6 +139,7 @@ export default function CheckoutPage() {
         setSaveToProfile(!chosen || !me?.phone);
       } catch {
         // Not fatal: the customer can still fill the form in
+        if (!cancelled) setIsReturningCustomer(false);
       } finally {
         if (!cancelled) setProfileLoadedFor(accountId);
       }
@@ -528,7 +534,11 @@ export default function CheckoutPage() {
                     </span>
                   ) : (
                     <span className="text-brand-text">
-                      {firstName ? <>Welcome back, <strong>{firstName}</strong>. </> : null}
+                      {firstName ? (
+                        <>
+                          {isReturningCustomer ? 'Welcome back' : 'Welcome'}, <strong>{firstName}</strong>.{' '}
+                        </>
+                      ) : null}
                       We&apos;ve filled in your saved details. Check them and change anything you need.
                     </span>
                   )}

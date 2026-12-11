@@ -18,6 +18,7 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     --bg-main: #F9F9F9;
     --bg-panel: #FFFFFF;
     --text-main: #1A1A1A;
@@ -26,6 +27,7 @@
   }
 
   .dark {
+    color-scheme: dark;
     --bg-main: #0F0F0F;
     --bg-panel: #141414;
     --text-main: #F9F9F9;

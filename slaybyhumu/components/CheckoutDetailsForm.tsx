@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CHECKOUT_LIMITS, GHANA_REGIONS, matchRegion, type CheckoutErrors, type CheckoutField } from '@/src/lib/checkout';
 import { findRegionRate, type DeliveryRegionRate } from '@/src/lib/storeSettings';
@@ -91,6 +91,238 @@ function SectionHeading({ id, step, title, badge }: { id: string; step: number; 
         <span className="text-brand-accent">{step}.</span> {title}
       </h2>
       {badge}
+    </div>
+  );
+}
+
+type SelectOption = {
+  value: string;
+  label: string;
+  detail?: string;
+};
+
+function ThemedSelect({
+  id,
+  value,
+  options,
+  placeholder,
+  error,
+  disabled,
+  ariaDescribedBy,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  options: SelectOption[];
+  placeholder?: string;
+  error?: string;
+  disabled?: boolean;
+  ariaDescribedBy?: string;
+  onChange: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [openUpward, setOpenUpward] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const typeahead = useRef({ query: '', timer: null as ReturnType<typeof setTimeout> | null });
+
+  const selectedIndex = options.findIndex((o) => o.value === value);
+  const selected = selectedIndex >= 0 ? options[selectedIndex] : undefined;
+  const listboxId = `${id}-listbox`;
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (event: MouseEvent | TouchEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || activeIndex < 0) return;
+    optionRefs.current[activeIndex]?.scrollIntoView({ block: 'nearest' });
+  }, [open, activeIndex]);
+
+  useEffect(() => {
+    const state = typeahead.current;
+    return () => {
+      if (state.timer) clearTimeout(state.timer);
+    };
+  }, []);
+
+  const openMenu = () => {
+    if (disabled || options.length === 0) return;
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (rect) {
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      setOpenUpward(spaceBelow < 260 && spaceAbove > spaceBelow);
+    }
+    setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
+    setOpen(true);
+  };
+
+  const selectOption = (nextValue: string) => {
+    onChange(nextValue);
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+
+    if (!open) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openMenu();
+      }
+      return;
+    }
+
+    switch (e.key) {
+      case 'Escape':
+        e.preventDefault();
+        setOpen(false);
+        return;
+      case 'Tab':
+        setOpen(false);
+        return;
+      case 'ArrowDown':
+        e.preventDefault();
+        setActiveIndex((prev) => (prev < options.length - 1 ? prev + 1 : 0));
+        return;
+      case 'ArrowUp':
+        e.preventDefault();
+        setActiveIndex((prev) => (prev > 0 ? prev - 1 : options.length - 1));
+        return;
+      case 'Home':
+        e.preventDefault();
+        setActiveIndex(0);
+        return;
+      case 'End':
+        e.preventDefault();
+        setActiveIndex(options.length - 1);
+        return;
+      case 'Enter':
+      case ' ':
+        e.preventDefault();
+        if (activeIndex >= 0 && options[activeIndex]) {
+          selectOption(options[activeIndex].value);
+        }
+        return;
+      default:
+        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          if (typeahead.current.timer) clearTimeout(typeahead.current.timer);
+          typeahead.current.query = (typeahead.current.query + e.key).toLowerCase();
+          typeahead.current.timer = setTimeout(() => {
+            typeahead.current.query = '';
+          }, 500);
+          const matchIdx = options.findIndex((o) =>
+            o.label.toLowerCase().startsWith(typeahead.current.query),
+          );
+          if (matchIdx >= 0) setActiveIndex(matchIdx);
+        }
+    }
+  };
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        ref={triggerRef}
+        id={id}
+        type="button"
+        role="combobox"
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        aria-controls={listboxId}
+        aria-activedescendant={open && activeIndex >= 0 ? `${id}-option-${activeIndex}` : undefined}
+        aria-invalid={!!error || undefined}
+        aria-describedby={ariaDescribedBy}
+        disabled={disabled}
+        onClick={() => (open ? setOpen(false) : openMenu())}
+        onKeyDown={handleKeyDown}
+        className={`${inputClass(error)} flex items-center justify-between gap-2 text-left cursor-pointer disabled:cursor-not-allowed ${
+          open ? 'border-brand-accent' : ''
+        } ${selected ? 'text-brand-text' : 'text-brand-muted'}`}
+      >
+        <span className="truncate">{selected ? selected.label : placeholder || 'Select an option'}</span>
+        <svg
+          className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+            open ? 'rotate-180 text-brand-accent' : 'text-brand-muted'
+          }`}
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <motion.ul
+            id={listboxId}
+            role="listbox"
+            initial={{ opacity: 0, y: openUpward ? 6 : -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: openUpward ? 6 : -6 }}
+            transition={{ duration: 0.14, ease: 'easeOut' }}
+            className={`absolute left-0 right-0 z-40 rounded-xl border border-brand-text/15 bg-brand-panel dark:bg-[#191919] shadow-xl shadow-black/10 dark:shadow-2xl dark:shadow-black/70 py-1.5 max-h-64 overflow-y-auto overscroll-contain ${
+              openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+            }`}
+          >
+            {options.map((opt, idx) => {
+              const isSelected = opt.value === value;
+              const isActive = idx === activeIndex;
+              return (
+                <li key={opt.value || '__empty__'} role="presentation">
+                  <button
+                    ref={(el) => {
+                      optionRefs.current[idx] = el;
+                    }}
+                    id={`${id}-option-${idx}`}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => selectOption(opt.value)}
+                    className={`w-full px-4 py-2.5 text-left text-sm flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-brand-accent/15 text-brand-accent font-medium'
+                        : isActive
+                          ? 'bg-brand-text/10 text-brand-text'
+                          : 'text-brand-text/90 hover:bg-brand-text/5'
+                    }`}
+                  >
+                    <span className="truncate">{opt.label}</span>
+                    <span className="flex items-center gap-2 shrink-0">
+                      {opt.detail ? (
+                        <span className="text-xs text-brand-muted tabular-nums">{opt.detail}</span>
+                      ) : null}
+                      {isSelected ? (
+                        <svg className="w-4 h-4 text-brand-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M5 13l4 4L19 7" />
+                        </svg>
+                      ) : null}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </motion.ul>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -244,46 +476,36 @@ export default function CheckoutDetailsForm({
         {savedAddresses.length > 1 && (
           <div className="mb-5">
             <Field id="checkout-saved-address" label="Deliver to">
-              <select
+              <ThemedSelect
                 id="checkout-saved-address"
                 value={selectedAddressId}
-                onChange={(e) => onSelectAddress(e.target.value)}
-                className={`${inputClass()} bg-brand-bg appearance-none`}
+                options={[
+                  ...savedAddresses.map((a) => ({ value: a._id, label: a.label })),
+                  { value: '', label: 'A new address' },
+                ]}
+                onChange={onSelectAddress}
                 disabled={disabled}
-              >
-                {savedAddresses.map((a) => (
-                  <option key={a._id} value={a._id}>
-                    {a.label}
-                  </option>
-                ))}
-                <option value="">A new address</option>
-              </select>
+              />
             </Field>
           </div>
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <Field id="checkout-region" label="Region" required error={errors.region}>
-            <div className="relative">
-              <select
-                {...fieldProps('region')}
-                value={findRegionRate(regionOptions, values.region)?.region ?? ''}
-                autoComplete="address-level1"
-                className={`${inputClass(errors.region)} bg-brand-bg appearance-none pr-10 ${findRegionRate(regionOptions, values.region) ? '' : 'text-brand-muted'}`}
-                onChange={(e) => onChange('region', e.target.value)}
-                disabled={disabled}
-              >
-                <option value="">Select region</option>
-                {regionOptions.map((r) => (
-                  <option key={r.region} value={r.region}>
-                    {r.region} — {r.fee > 0 ? `₵${r.fee.toFixed(2)}` : 'Free'}
-                  </option>
-                ))}
-              </select>
-              <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-brand-muted text-xs" aria-hidden="true">
-                ▼
-              </span>
-            </div>
+            <ThemedSelect
+              id="checkout-region"
+              value={findRegionRate(regionOptions, values.region)?.region ?? ''}
+              options={regionOptions.map((r) => ({
+                value: r.region,
+                label: r.region,
+                detail: r.fee > 0 ? `₵${r.fee.toFixed(2)}` : undefined,
+              }))}
+              placeholder="Select region"
+              error={errors.region}
+              disabled={disabled}
+              ariaDescribedBy={errors.region ? 'checkout-region-error' : undefined}
+              onChange={(region) => onChange('region', region)}
+            />
           </Field>
           <Field id="checkout-city" label="City / Town" required error={errors.city}>
             <input
