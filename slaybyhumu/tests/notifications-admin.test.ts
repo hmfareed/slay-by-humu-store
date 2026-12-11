@@ -125,17 +125,21 @@ describe('admin dashboard', () => {
       guest: { email: 'g@example.com' },
     };
     await Order.create([
-      { ...base, totalAmount: 100, paymentStatus: 'paid' },
-      { ...base, totalAmount: 200, paymentStatus: 'paid', status: 'cancelled' },
+      { ...base, totalAmount: 100, paymentStatus: 'paid', stockShortfall: true },
+      { ...base, totalAmount: 200, paymentStatus: 'paid', status: 'cancelled', stockShortfall: true },
       { ...base, totalAmount: 400, paymentStatus: 'refunded' },
       { ...base, totalAmount: 800 },
     ]);
 
     const res = await call(stats.GET, 'GET', '/api/admin/stats?range=1m', { token: admin.token });
     expect(res.status).toBe(200);
-    expect(res.data.data).toMatchObject({ totalRevenue: 100, totalOrders: 4, lowStockCount: 1 });
+    expect(res.data.data).toMatchObject({ totalRevenue: 100, totalOrders: 4, lowStockCount: 1, stockShortfallCount: 1 });
     expect(res.data.data.salesTrend[0]).toMatchObject({ revenue: 100, orders: 4 });
     expect(res.data.data.recentActivity).toHaveLength(4);
+
+    const allTime = await call(stats.GET, 'GET', '/api/admin/stats?range=all', { token: admin.token });
+    expect(allTime.status).toBe(200);
+    expect(allTime.data.data).toMatchObject({ totalRevenue: 100, totalOrders: 4 });
   });
 
   it('creates default settings and saves changes', async () => {

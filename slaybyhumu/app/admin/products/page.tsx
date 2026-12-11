@@ -48,16 +48,29 @@ const getPricingError = (price: string, salePrice: string): string | null => {
 function AdminProductsContent() {
   const searchParams = useSearchParams();
   const urlSearch = searchParams.get('search');
+  const urlStock = searchParams.get('stock');
+  const initialStockFilter = urlStock === 'low' || urlStock === 'out' ? urlStock : 'all';
   const [prevUrlSearch, setPrevUrlSearch] = useState<string | null>(urlSearch);
+  const [prevUrlStock, setPrevUrlStock] = useState<string | null>(urlStock);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState(urlSearch ?? '');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'out'>(initialStockFilter);
 
   if (urlSearch !== prevUrlSearch) {
     setPrevUrlSearch(urlSearch);
     if (urlSearch !== null) {
       setSearch(urlSearch);
+    }
+  }
+
+  if (urlStock !== prevUrlStock) {
+    setPrevUrlStock(urlStock);
+    if (urlStock === 'low' || urlStock === 'out') {
+      setStockFilter(urlStock);
+    } else if (urlStock === null) {
+      setStockFilter('all');
     }
   }
   
@@ -328,8 +341,15 @@ function AdminProductsContent() {
       (p.lace && p.lace.toLowerCase().includes(q)) ||
       (p.badge && p.badge.toLowerCase().includes(q));
     const matchesCategory = categoryFilter === 'all' || pCat === categoryFilter;
-    return matchesSearch && matchesCategory;
+    const matchesStock =
+      stockFilter === 'all' ||
+      (stockFilter === 'low' && p.stock < 10) ||
+      (stockFilter === 'out' && (Boolean(p.isSoldOut) || p.stock <= 0));
+    return matchesSearch && matchesCategory && matchesStock;
   });
+
+  const lowStockTotal = products.filter((p) => p.stock < 10).length;
+  const soldOutTotal = products.filter((p) => Boolean(p.isSoldOut) || p.stock <= 0).length;
 
   return (
     <div className="space-y-8 pb-12">
@@ -387,8 +407,19 @@ function AdminProductsContent() {
             className="w-full pl-10 pr-4 py-2 bg-zinc-50/80 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40 text-zinc-900 dark:text-white"
           />
         </div>
-        <div className="flex items-center gap-3 w-full sm:w-auto">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
+          <select
+            aria-label="Filter by stock level"
+            value={stockFilter}
+            onChange={(e) => setStockFilter(e.target.value as 'all' | 'low' | 'out')}
+            className="bg-zinc-50/80 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 text-xs font-medium py-2.5 px-4 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40 w-full sm:w-auto text-zinc-700 dark:text-zinc-300"
+          >
+            <option value="all">All Stock ({products.length})</option>
+            <option value="low">Low Stock &lt; 10 ({lowStockTotal})</option>
+            <option value="out">Sold Out ({soldOutTotal})</option>
+          </select>
           <select 
+            aria-label="Filter by category"
             value={categoryFilter} 
             onChange={(e) => setCategoryFilter(e.target.value)}
             className="bg-zinc-50/80 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 text-xs font-medium py-2.5 px-4 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40 w-full sm:w-auto text-zinc-700 dark:text-zinc-300"
