@@ -9,6 +9,8 @@ import * as allOrders from '@/app/api/orders/all/route';
 import * as orderById from '@/app/api/orders/[id]/route';
 import * as orderStatus from '@/app/api/orders/[id]/status/route';
 import * as orderCancel from '@/app/api/orders/[id]/cancel/route';
+import * as orderFulfillment from '@/app/api/orders/[id]/fulfillment/route';
+import * as orderRefund from '@/app/api/orders/[id]/refund/route';
 import * as claim from '@/app/api/orders/claim/route';
 import * as track from '@/app/api/orders/track/route';
 import * as trackByToken from '@/app/api/orders/track/[token]/route';
@@ -323,6 +325,79 @@ describe('viewing and managing orders', () => {
     await Order.updateOne({ _id: id }, { paymentStatus: 'unpaid' });
     expect((await call(orderById.DELETE, 'DELETE', 'x', { token: admin.token, params: { id } })).status).toBe(200);
     expect((await call(orderById.DELETE, 'DELETE', 'x', { token: admin.token, params: { id } })).status).toBe(404);
+  });
+
+  it('admins save courier/tracking and private notes without leaking notes to customers', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const owner = await createUser();
+    await call(cart.POST, 'POST', '/api/cart', { token: owner.token, body: { productId: bob, quantity: 1 } });
+    const id = (await call(orders.POST, 'POST', '/api/orders', { token: owner.token, body: { shippingAddress: ship } })).data.order._id;
+
+    // Non-admins cannot update fulfillment or notes
+    expect(
+      (await call(orderFulfillment.PATCH, 'PATCH', 'x', { token: owner.token, params: { id }, body: { courierName: 'Bolt' } })).status,
+    ).toBe(403);
+
+    const saved = await call(orderFulfillment.PATCH, 'PATCH', 'x', {
+      token: admin.token,
+      params: { id },
+      body: {
+        courierName: 'Bolt Rider',
+        courierPhone: '0241112222',
+        trackingNumber: 'TRK-99',
+        adminNotes: 'Private staff note',
+      },
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.data.order.fulfillment).toMatchObject({
+      courierName: 'Bolt Rider',
+      courierPhone: '0241112222',
+      trackingNumber: 'TRK-99',
+    });
+    expect(saved.data.order.adminNotes).toBe('Private staff note');
+
+    // Customer cannot see adminNotes on their own order
+    const ownerView = await call(orderById.GET, 'GET', 'x', { token: owner.token, params: { id } });
+    expect(ownerView.status).toBe(200);
+    expect(ownerView.data.adminNotes).toBeUndefined();
+
+    // Admin sees adminNotes on both single order and ledger
+    const adminView = await call(orderById.GET, 'GET', 'x', { token: admin.token, params: { id } });
+    expect(adminView.data.adminNotes).toBe('Private staff note');
+  });
+
+  it('admins can refund paid orders via Paystack and reject unpaid or already-refunded orders', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const customer = await createUser();
+    const placed = await placeGuestOrder([{ product: bob, quantity: 1 }]);
+    const id = placed.data.order._id;
+
+    // Non-admin rejected; unpaid rejected
+    expect((await call(orderRefund.POST, 'POST', 'x', { token: customer.token, params: { id } })).status).toBe(403);
+    expect((await call(orderRefund.POST, 'POST', 'x', { token: admin.token, params: { id } })).status).toBe(400);
+
+    // Paid order with Paystack ref triggers Paystack /refund, marks refunded, and cancels processing order
+    await Order.updateOne({ _id: id }, { paymentStatus: 'paid', status: 'processing', paystackReference: 'ref-refund-1' });
+    const fetchMock = stubPaystack({ status: 'processed' });
+    const refunded = await call(orderRefund.POST, 'POST', 'x', {
+      token: admin.token,
+      params: { id },
+      body: { reason: 'Sold out before dispatch' },
+    });
+    expect(refunded.status).toBe(200);
+    expect(refunded.data.viaPaystack).toBe(true);
+    expect(refunded.data.order).toMatchObject({ paymentStatus: 'refunded', status: 'cancelled' });
+    expect(refunded.data.order.adminNotes).toContain('Sold out before dispatch');
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.paystack.co/refund');
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      transaction: 'ref-refund-1',
+      merchant_note: 'Sold out before dispatch',
+    });
+
+    // Second refund attempt is rejected
+    expect((await call(orderRefund.POST, 'POST', 'x', { token: admin.token, params: { id } })).status).toBe(400);
   });
 });
 

@@ -7,7 +7,9 @@ type Params = { id: string };
 // GET /api/orders/:id — the order's owner or an admin
 export const GET = handler<Params>(async (req, { id }) => {
   const user = await requireUser(req);
-  const order = await Order.findById(id).populate('items.product').populate('user', 'name email phone');
+  const query = Order.findById(id).populate('items.product').populate('user', 'name email phone');
+  if (user.role === 'admin') query.select('+adminNotes');
+  const order = await query;
   if (!order) return fail(404, 'Order not found');
 
   // Guest orders have no owner account, so only admins can view them here

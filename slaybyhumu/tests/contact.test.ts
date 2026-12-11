@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contactMessage, whatsappLink } from '@/src/lib/contact';
+import { contactMessage, customerWhatsappLink, whatsappLink } from '@/src/lib/contact';
 
 describe('contact form WhatsApp message', () => {
   it('drafts a message with the name, order number and text', () => {
@@ -19,5 +19,12 @@ describe('contact form WhatsApp message', () => {
     const url = new URL(whatsappLink('Hi & thanks?\nOrder: #1'));
     expect(url.origin + url.pathname).toBe('https://wa.me/233544886256');
     expect(url.searchParams.get('text')).toBe('Hi & thanks?\nOrder: #1');
+  });
+
+  it('builds a customer WhatsApp link only when a valid customer phone is provided', () => {
+    expect(customerWhatsappLink('')).toBeNull();
+    expect(customerWhatsappLink('123')).toBeNull();
+    expect(customerWhatsappLink('024 123 4567', 'Hello')).toBe('https://wa.me/233241234567?text=Hello');
+    expect(customerWhatsappLink('+233544886256')).toBe('https://wa.me/233544886256');
   });
 });

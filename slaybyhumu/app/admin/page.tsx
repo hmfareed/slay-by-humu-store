@@ -327,7 +327,7 @@ export default function AdminDashboard() {
             </p>
           </div>
           <Link
-            href="/admin/orders"
+            href="/admin/orders?shortfall=1"
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white rounded-xl text-xs font-semibold transition-all shrink-0"
           >
             Review Orders <ChevronRight size={14} />

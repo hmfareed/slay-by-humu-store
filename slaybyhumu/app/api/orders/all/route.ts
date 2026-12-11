@@ -21,6 +21,7 @@ export const GET = handler(async (req) => {
   }
 
   const orders = await Order.find(filter)
+    .select('+adminNotes')
     .populate('user', 'name email phone')
     .populate('items.product')
     .sort({ createdAt: -1 });
