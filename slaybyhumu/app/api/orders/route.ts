@@ -3,6 +3,7 @@ import { rateLimit } from '@/src/server/rateLimit';
 import { optionalUser, requireUser } from '@/src/server/auth';
 import { Cart, Order, type IOrder } from '@/src/server/models';
 import { buildOrderItems } from '@/src/server/orders';
+import { evaluateCoupon, releaseCouponUsage, reserveCouponUsage } from '@/src/server/coupons';
 import { generateAccessToken, generateOrderNumber, hashToken } from '@/src/server/orderAccess';
 import { orderSnapshot, resolveCheckout, saveCheckoutToProfile, type ProfileSaveResult } from '@/src/server/checkout';
 import { firstError } from '@/src/lib/checkout';
@@ -70,34 +71,64 @@ export const POST = handler(async (req) => {
 
     const { orderItems, totalAmount: subtotal } = await buildOrderItems(requested);
     const deliveryFee = parseFloat((Number(regionRate.fee) || 0).toFixed(2));
-    const totalAmount = parseFloat((subtotal + deliveryFee).toFixed(2));
+
+    // Optional promo code: validated strictly on the server against DB prices and atomically reserved
+    let discountAmount = 0;
+    let appliedCouponCode: string | undefined;
+    let appliedCouponId: IOrder['couponId'];
+
+    const rawCouponCode = typeof body.couponCode === 'string' ? body.couponCode.trim() : '';
+    if (rawCouponCode) {
+      const evaluated = await evaluateCoupon({
+        code: rawCouponCode,
+        subtotal,
+        deliveryFee,
+      });
+      await reserveCouponUsage(evaluated.coupon);
+      discountAmount = evaluated.discountAmount;
+      appliedCouponCode = evaluated.code;
+      appliedCouponId = evaluated.coupon._id;
+    }
+
+    const totalAmount = parseFloat(Math.max(0, subtotal + deliveryFee - discountAmount).toFixed(2));
 
     const rawAccessToken = userId ? null : generateAccessToken();
 
-    const order = await Order.create({
-      user: userId || undefined,
-      // Guest orders keep their contact here too, for tracking lookups and older screens
-      guest: userId ? undefined : contact,
-      contact,
-      isGuest: !userId,
-      accessTokenHash: rawAccessToken ? hashToken(rawAccessToken) : undefined,
-      orderNumber: generateOrderNumber(),
-      items: orderItems,
-      subtotal,
-      deliveryFee,
-      totalAmount,
-      shippingAddress,
-      // Paystack is the only supported payment method for now
-      paymentMethod: 'Paystack',
-      // Stock is taken from these items when the order is paid
-      stockTracked: true,
-    });
+    let order;
+    try {
+      order = await Order.create({
+        user: userId || undefined,
+        // Guest orders keep their contact here too, for tracking lookups and older screens
+        guest: userId ? undefined : contact,
+        contact,
+        isGuest: !userId,
+        accessTokenHash: rawAccessToken ? hashToken(rawAccessToken) : undefined,
+        orderNumber: generateOrderNumber(),
+        items: orderItems,
+        subtotal,
+        deliveryFee,
+        discountAmount,
+        ...(appliedCouponCode ? { couponCode: appliedCouponCode, couponId: appliedCouponId } : {}),
+        totalAmount,
+        shippingAddress,
+        // Paystack is the only supported payment method for now
+        paymentMethod: 'Paystack',
+        // Stock is taken from these items when the order is paid
+        stockTracked: true,
+      });
+    } catch (createErr) {
+      if (appliedCouponId) {
+        await releaseCouponUsage(appliedCouponId);
+      }
+      throw createErr;
+    }
 
     if (userId) await Cart.findOneAndUpdate({ user: userId }, { items: [] });
 
+    const promoNote = appliedCouponCode ? ` using promo ${appliedCouponCode}` : '';
     await notifyAdmins(
       'New Order Received',
-      `${contact.name} placed order ${order.orderNumber} (₵${totalAmount.toFixed(2)}) for delivery to ${shippingAddress.region}.`,
+      `${contact.name} placed order ${order.orderNumber} (₵${totalAmount.toFixed(2)}${promoNote}) for delivery to ${shippingAddress.region}.`,
       'order',
       { settingKey: 'newOrder' },
     );

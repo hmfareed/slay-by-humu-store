@@ -11,6 +11,8 @@ export type TrackedOrder = {
   paymentStatus: string;
   subtotal?: number;
   deliveryFee?: number;
+  discountAmount?: number;
+  couponCode?: string;
   totalAmount: number;
   processingFee?: number;
   chargedAmount?: number;
@@ -130,13 +132,19 @@ export default function OrderTrackingView({
         <div className="flex justify-between">
           <dt className="text-brand-muted">Subtotal</dt>
           <dd className="tabular-nums">
-            {formatGHS(order.subtotal ?? Math.max(0, order.totalAmount - (order.deliveryFee ?? 0)))}
+            {formatGHS(order.subtotal ?? Math.max(0, order.totalAmount + (order.discountAmount ?? 0) - (order.deliveryFee ?? 0)))}
           </dd>
         </div>
         {!!order.deliveryFee && (
           <div className="flex justify-between">
             <dt className="text-brand-muted">Delivery</dt>
             <dd className="tabular-nums">{formatGHS(order.deliveryFee)}</dd>
+          </div>
+        )}
+        {!!order.discountAmount && order.discountAmount > 0 && (
+          <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+            <dt>Promo{order.couponCode ? ` (${order.couponCode})` : ''}</dt>
+            <dd className="tabular-nums">-{formatGHS(order.discountAmount)}</dd>
           </div>
         )}
         {!!order.processingFee && (

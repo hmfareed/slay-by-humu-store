@@ -49,6 +49,10 @@ export interface IOrder {
   subtotal?: number;
   // Server-computed delivery fee for the order's region at checkout time
   deliveryFee?: number;
+  // Server-computed promo code discount (snapshot at order creation)
+  discountAmount?: number;
+  couponCode?: string;
+  couponId?: Types.ObjectId | null;
   totalAmount: number;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
@@ -94,6 +98,9 @@ const orderSchema = new Schema<IOrder>(
     ],
     subtotal: { type: Number },
     deliveryFee: { type: Number, default: 0 },
+    discountAmount: { type: Number, default: 0 },
+    couponCode: { type: String, trim: true, uppercase: true, index: true },
+    couponId: { type: Schema.Types.ObjectId, ref: 'Coupon' },
     totalAmount: { type: Number, required: true },
     status: { type: String, enum: ORDER_STATUSES, default: 'pending' },
     paymentStatus: { type: String, enum: PAYMENT_STATUSES, default: 'unpaid' },

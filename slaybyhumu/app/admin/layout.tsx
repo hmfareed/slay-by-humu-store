@@ -14,6 +14,7 @@ import {
   Menu,
   X,
   Star,
+  Tag,
   ExternalLink,
   Store
 } from 'lucide-react';
@@ -27,6 +28,7 @@ const sidebarLinks = [
   { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
   { name: 'Products', href: '/admin/products', icon: ShoppingBag },
   { name: 'Orders', href: '/admin/orders', icon: ShoppingCart },
+  { name: 'Promo Codes', href: '/admin/coupons', icon: Tag },
   { name: 'Customers', href: '/admin/customers', icon: Users },
   { name: 'Reviews', href: '/admin/reviews', icon: Star },
   { name: 'Settings', href: '/admin/settings', icon: Settings },

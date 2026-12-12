@@ -292,7 +292,8 @@ export async function sendOrderConfirmationEmail(orderId: Types.ObjectId | strin
   const brand = await loadBrand();
   const orderRef = order.orderNumber || String(order._id).slice(-8).toUpperCase();
   const deliveryFee = Number(order.deliveryFee) || 0;
-  const subtotal = order.subtotal ?? Math.max(0, order.totalAmount - deliveryFee);
+  const discountAmount = Number(order.discountAmount) || 0;
+  const subtotal = order.subtotal ?? Math.max(0, order.totalAmount + discountAmount - deliveryFee);
   const processingFee = Number(order.processingFee) || 0;
   const totalPaid = Number(order.chargedAmount) > 0 ? order.chargedAmount : order.totalAmount;
   const trackUrl = trackingUrlForOrder(order);
@@ -314,6 +315,14 @@ export async function sendOrderConfirmationEmail(orderId: Types.ObjectId | strin
       <td style="padding:4px 0;">Delivery${order.shippingAddress?.region ? ` (${escapeHtml(order.shippingAddress.region)})` : ''}</td>
       <td align="right" style="padding:4px 0;">${deliveryFee > 0 ? escapeHtml(formatGhs(deliveryFee)) : 'Free'}</td>
     </tr>
+    ${
+      discountAmount > 0
+        ? `<tr>
+      <td style="padding:4px 0;color:#15803D;">Promo Discount${order.couponCode ? ` (${escapeHtml(order.couponCode)})` : ''}</td>
+      <td align="right" style="padding:4px 0;color:#15803D;font-weight:600;">-${escapeHtml(formatGhs(discountAmount))}</td>
+    </tr>`
+        : ''
+    }
     ${
       processingFee > 0
         ? `<tr>
@@ -369,6 +378,9 @@ export async function sendOrderConfirmationEmail(orderId: Types.ObjectId | strin
     '',
     `Subtotal: ${formatGhs(subtotal)}`,
     `Delivery: ${deliveryFee > 0 ? formatGhs(deliveryFee) : 'Free'}`,
+    discountAmount > 0
+      ? `Promo Discount${order.couponCode ? ` (${order.couponCode})` : ''}: -${formatGhs(discountAmount)}`
+      : '',
     processingFee > 0 ? `Processing Fee: ${formatGhs(processingFee)}` : '',
     `Total Paid: ${formatGhs(totalPaid)}`,
     '',
