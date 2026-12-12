@@ -25,6 +25,7 @@ interface Product {
   category: string | { name: string; _id: string };
   images: string[];
   stock?: number;
+  isFeatured?: boolean;
   isSoldOut?: boolean;
 }
 
@@ -80,9 +81,12 @@ export default function HomePage() {
     fetchProducts();
   }, [fetchProducts]);
 
+  const featuredHeroProducts = products.filter((p) => Boolean(p.isFeatured));
+  const heroProducts = featuredHeroProducts.length > 0 ? featuredHeroProducts : products;
+
   // Auto-rotate hero every 6.5s, pause on hover/touch, smooth progress tracking
   useEffect(() => {
-    if (products.length <= 1 || isPaused) return;
+    if (heroProducts.length <= 1 || isPaused) return;
 
     const intervalTime = 6500;
     const stepTime = 50;
@@ -91,7 +95,7 @@ export default function HomePage() {
     const timer = setInterval(() => {
       setProgress((prev) => {
         if (prev >= 100) {
-          setHeroIndex((idx) => (idx + 1) % products.length);
+          setHeroIndex((idx) => (idx + 1) % heroProducts.length);
           return 0;
         }
         return prev + stepIncrement;
@@ -99,21 +103,21 @@ export default function HomePage() {
     }, stepTime);
 
     return () => clearInterval(timer);
-  }, [products.length, isPaused]);
+  }, [heroProducts.length, isPaused]);
 
   useEffect(() => {
     setProgress(0);
   }, [heroIndex]);
 
   const goToSlide = useCallback((direction: 'prev' | 'next') => {
-    if (products.length === 0) return;
+    if (heroProducts.length === 0) return;
     setProgress(0);
     setHeroIndex((prev) =>
       direction === 'next'
-        ? (prev + 1) % products.length
-        : (prev - 1 + products.length) % products.length
+        ? (prev + 1) % heroProducts.length
+        : (prev - 1 + heroProducts.length) % heroProducts.length
     );
-  }, [products.length]);
+  }, [heroProducts.length]);
 
   const openCart = () => {
     window.dispatchEvent(new Event('open-mini-cart'));
@@ -136,7 +140,7 @@ export default function HomePage() {
   const getProductsByCategory = (slug: string) =>
     products.filter((p) => getCategoryName(p.category) === slug);
 
-  const currentHeroProduct = products[heroIndex];
+  const currentHeroProduct = heroProducts.length > 0 ? heroProducts[heroIndex % heroProducts.length] : undefined;
 
   if (!mounted || loading) return <HomePageSkeleton />;
 
@@ -290,7 +294,7 @@ export default function HomePage() {
           </div>
 
           {/* Slide controls */}
-          {products.length > 1 && (
+          {heroProducts.length > 1 && (
             <>
               <button
                 onClick={() => goToSlide('prev')}
@@ -309,7 +313,7 @@ export default function HomePage() {
 
               {/* Dot indicators with animated progress */}
               <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 bg-black/40 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/10">
-                {products.map((_, i) => (
+                {heroProducts.map((_, i) => (
                   <button
                     key={i}
                     onClick={() => {
@@ -318,10 +322,10 @@ export default function HomePage() {
                     }}
                     aria-label={`Go to slide ${i + 1}`}
                     className="relative h-2 rounded-full overflow-hidden transition-all duration-300"
-                    style={{ width: i === heroIndex ? '32px' : '8px' }}
+                    style={{ width: i === heroIndex % heroProducts.length ? '32px' : '8px' }}
                   >
-                    <div className={`w-full h-full ${i === heroIndex ? 'bg-white/30' : 'bg-white/40 hover:bg-white/70'}`} />
-                    {i === heroIndex && (
+                    <div className={`w-full h-full ${i === heroIndex % heroProducts.length ? 'bg-white/30' : 'bg-white/40 hover:bg-white/70'}`} />
+                    {i === heroIndex % heroProducts.length && (
                       <div
                         className="absolute inset-y-0 left-0 bg-brand-accent transition-all ease-linear"
                         style={{ width: `${progress}%` }}

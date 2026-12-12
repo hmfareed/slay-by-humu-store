@@ -94,6 +94,7 @@ export const POST = handler(async (req) => {
 
   const productData: Record<string, unknown> = { ...fields, price, salePrice };
   if (fields.isSoldOut !== undefined) productData.isSoldOut = fields.isSoldOut === 'true';
+  if (fields.isFeatured !== undefined) productData.isFeatured = fields.isFeatured === 'true';
 
   try {
     const product = await Product.create({ ...productData, images });

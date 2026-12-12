@@ -164,6 +164,13 @@ describe('products', () => {
     const res = await call(productById.PATCH, 'PATCH', `/api/products/${id}`, { token: admin.token, params: { id }, body: { stock: 12 } });
     expect(res.status).toBe(200);
     expect(res.data.stock).toBe(12);
+
+    // Quick featured hero toggle via PATCH + validation
+    expect((await call(productById.PATCH, 'PATCH', `/api/products/${id}`, { token: admin.token, params: { id }, body: { isFeatured: 'yes' } })).status).toBe(400);
+    expect((await call(productById.PATCH, 'PATCH', `/api/products/${id}`, { token: admin.token, params: { id }, body: {} })).status).toBe(400);
+    const featured = await call(productById.PATCH, 'PATCH', `/api/products/${id}`, { token: admin.token, params: { id }, body: { isFeatured: true } });
+    expect(featured.status).toBe(200);
+    expect(featured.data.isFeatured).toBe(true);
   });
 });
 

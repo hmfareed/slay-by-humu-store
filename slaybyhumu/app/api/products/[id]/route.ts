@@ -47,6 +47,7 @@ export const PUT = handler<Params>(async (req, { id }) => {
   }
 
   if (fields.isSoldOut !== undefined) updates.isSoldOut = fields.isSoldOut === 'true';
+  if (fields.isFeatured !== undefined) updates.isFeatured = fields.isFeatured === 'true';
 
   if (fields.existingImages !== undefined) {
     let parsed: unknown;
@@ -87,16 +88,32 @@ export const PUT = handler<Params>(async (req, { id }) => {
   return json(product);
 });
 
-// PATCH /api/products/:id — quick inline inventory update (admin, JSON)
+// PATCH /api/products/:id — quick inline inventory and/or featured update (admin, JSON)
 export const PATCH = handler<Params>(async (req, { id }) => {
   await requireAdmin(req);
   const body: Record<string, unknown> = await readJson(req);
-  const stock = Number(body.stock);
-  if (!Number.isInteger(stock) || stock < 0 || stock > 100_000) {
-    return fail(400, 'Stock must be a whole number of 0 or more.');
+  const updates: Record<string, unknown> = {};
+
+  if (body.stock !== undefined) {
+    const stock = Number(body.stock);
+    if (!Number.isInteger(stock) || stock < 0 || stock > 100_000) {
+      return fail(400, 'Stock must be a whole number of 0 or more.');
+    }
+    updates.stock = stock;
   }
 
-  const product = await Product.findByIdAndUpdate(id, { stock }, { new: true });
+  if (body.isFeatured !== undefined) {
+    if (typeof body.isFeatured !== 'boolean') {
+      return fail(400, 'isFeatured must be true or false.');
+    }
+    updates.isFeatured = body.isFeatured;
+  }
+
+  if (Object.keys(updates).length === 0) {
+    return fail(400, 'Provide stock or isFeatured to update.');
+  }
+
+  const product = await Product.findByIdAndUpdate(id, updates, { new: true });
   if (!product) return fail(404, 'Product not found');
   return json(product);
 });
