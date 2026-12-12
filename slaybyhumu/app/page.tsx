@@ -14,6 +14,7 @@ import HomePageSkeleton from '@/components/HomePageSkeleton';
 import BrandLogo from '@/components/BrandLogo';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
+import WishlistButton from '@/components/WishlistButton';
 import { useCartBump, triggerFlyToCart } from '@/components/CartFlyAnimation';
 
 interface Product {
@@ -438,6 +439,11 @@ export default function HomePage() {
                           </span>
                         </div>
                       )}
+
+                      {/* Wishlist Heart */}
+                      <div className="absolute top-3 right-3 z-20">
+                        <WishlistButton product={product} variant="icon" />
+                      </div>
 
                       {/* Desktop Hover Interaction Overlay (Keeps mobile photo 100% clean) */}
                       <div className="hidden md:flex absolute bottom-3 left-3 right-3 gap-2 opacity-0 translate-y-3 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300">

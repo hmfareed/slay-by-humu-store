@@ -6,6 +6,9 @@ import { X, ShoppingBag, Check, Ban } from 'lucide-react';
 import { useCartStore } from '@/src/store/cartStore';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
+import WishlistButton from '@/components/WishlistButton';
+import ShareProductButton from '@/components/ShareProductButton';
+import { getEffectivePrice } from '@/src/lib/pricing';
 import { triggerFlyToCart } from '@/components/CartFlyAnimation';
 
 interface Product {
@@ -122,7 +125,7 @@ export default function QuickViewModal({ product, isOpen, onClose }: QuickViewMo
                 <p>{product.description}</p>
               </div>
 
-              <div className="mt-auto pt-8 border-t border-brand-text/5">
+              <div className="mt-auto pt-8 border-t border-brand-text/5 space-y-3">
                 {isSoldOut ? (
                   <button
                     disabled
@@ -150,6 +153,17 @@ export default function QuickViewModal({ product, isOpen, onClose }: QuickViewMo
                     <div className="absolute inset-0 bg-white/20 transform -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
                   </button>
                 )}
+
+                <div className="grid grid-cols-2 gap-3">
+                  <WishlistButton product={product} variant="pill" className="w-full" />
+                  <ShareProductButton
+                    productId={product._id}
+                    productName={product.name}
+                    price={getEffectivePrice(product)}
+                    variant="pill"
+                    className="w-full"
+                  />
+                </div>
               </div>
             </div>
           </motion.div>

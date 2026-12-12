@@ -15,6 +15,8 @@ import ImageLoupe from '@/components/ImageLoupe';
 import MagneticButton from '@/components/MagneticButton';
 import ProductReviews from '@/components/ProductReviews';
 import RelatedProducts from '@/components/RelatedProducts';
+import WishlistButton from '@/components/WishlistButton';
+import ShareProductButton from '@/components/ShareProductButton';
 import { useNotification } from '@/src/context/NotificationContext';
 import { useStoreSettings } from '@/src/context/StoreSettingsContext';
 import { API_URL } from '@/src/lib/api';
@@ -369,10 +371,19 @@ export default function ProductDetail() {
           transition={{ duration: 0.8, delay: 0.2 }}
           className="flex flex-col lg:sticky lg:top-32"
         >
-          <div className="mb-4">
+          <div className="mb-4 flex items-center justify-between gap-3">
             <span className="text-brand-muted text-xs uppercase tracking-[0.3em] font-sans font-semibold">
               {typeof product.category === 'object' ? product.category.name : product.category}
             </span>
+            <div className="flex items-center gap-2">
+              <WishlistButton product={product} variant="pill" />
+              <ShareProductButton
+                productId={product._id}
+                productName={product.name}
+                price={currentPrice}
+                variant="pill"
+              />
+            </div>
           </div>
 
           <h1 className="text-4xl md:text-5xl lg:text-6xl font-serif tracking-tighter leading-[1.1] mb-6">
