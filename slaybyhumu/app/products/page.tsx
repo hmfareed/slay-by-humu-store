@@ -11,6 +11,7 @@ import { useCartStore } from '@/src/store/cartStore';
 import { API_URL } from '@/src/lib/api';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
+import WishlistButton from '@/components/WishlistButton';
 import { useCartBump, triggerFlyToCart } from '@/components/CartFlyAnimation';
 
 import { Suspense } from 'react';
@@ -292,6 +293,11 @@ function ProductsContent() {
                           </span>
                         </div>
                       )}
+
+                      {/* Wishlist Heart */}
+                      <div className="absolute top-3 right-3 z-20">
+                        <WishlistButton product={product} variant="icon" />
+                      </div>
 
                       {/* Desktop Hover Interaction Overlay (Keeps mobile photo 100% clean) */}
                       <div className="hidden md:flex absolute bottom-6 left-0 right-0 z-20 justify-center gap-3 opacity-0 translate-y-4 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-[400ms] px-4">

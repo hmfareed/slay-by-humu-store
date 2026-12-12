@@ -6,6 +6,7 @@ import { ArrowRight } from 'lucide-react';
 import { API_URL } from '@/src/lib/api';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
+import WishlistButton from '@/components/WishlistButton';
 
 interface RelatedProductItem {
   _id: string;
@@ -145,6 +146,9 @@ export default function RelatedProducts({
                     Sold Out
                   </span>
                 )}
+                <div className="absolute top-3 right-3 z-10">
+                  <WishlistButton product={item} variant="icon" />
+                </div>
               </div>
 
               <div className="p-4 flex flex-col flex-1 justify-between gap-2">

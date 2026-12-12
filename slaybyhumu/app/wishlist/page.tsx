@@ -15,11 +15,15 @@ export default function WishlistPage() {
   const items = useWishlistStore((s) => s.items);
   const removeItem = useWishlistStore((s) => s.removeItem);
   const clearWishlist = useWishlistStore((s) => s.clearWishlist);
+  const hydrateGuestWishlist = useWishlistStore((s) => s.hydrateGuestWishlist);
   const addToCart = useCartStore((s) => s.addItem);
   const { showNotification } = useNotification();
   const [mounted, setMounted] = useState(false);
 
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    setMounted(true);
+    hydrateGuestWishlist();
+  }, [hydrateGuestWishlist]);
 
   const handleMoveToCart = async (product: any, e?: React.MouseEvent) => {
     if (e) {
