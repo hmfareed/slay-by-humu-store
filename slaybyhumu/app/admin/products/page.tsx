@@ -37,6 +37,7 @@ interface Product {
   longevity?: string;
   styling?: string;
   badge?: string;
+  isFeatured?: boolean;
   isSoldOut?: boolean;
 }
 
@@ -82,7 +83,7 @@ function AdminProductsContent() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [search, setSearch] = useState(urlSearch ?? '');
   const [categoryFilter, setCategoryFilter] = useState('all');
-  const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'out'>(initialStockFilter);
+  const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'out' | 'featured'>(initialStockFilter);
 
   if (urlSearch !== prevUrlSearch) {
     setPrevUrlSearch(urlSearch);
@@ -107,6 +108,7 @@ function AdminProductsContent() {
 
   // Fast single-product toggle & inline stock editing tracking
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [featuringId, setFeaturingId] = useState<string | null>(null);
   const [stockSavingId, setStockSavingId] = useState<string | null>(null);
   const [editingStockId, setEditingStockId] = useState<string | null>(null);
   const [editingStockValue, setEditingStockValue] = useState('');
@@ -125,6 +127,7 @@ function AdminProductsContent() {
     longevity: '',
     styling: '',
     badge: '',
+    isFeatured: false,
     isSoldOut: false,
   });
   const [existingImages, setExistingImages] = useState<string[]>([]);
@@ -173,6 +176,7 @@ function AdminProductsContent() {
       longevity: '',
       styling: '',
       badge: '',
+      isFeatured: false,
       isSoldOut: false,
     });
     setExistingImages([]);
@@ -342,6 +346,50 @@ function AdminProductsContent() {
     }
   };
 
+  const handleToggleFeatured = async (product: Product) => {
+    const nextFeatured = !product.isFeatured;
+    setFeaturingId(product._id);
+    setProducts((prev) =>
+      prev.map((p) => (p._id === product._id ? { ...p, isFeatured: nextFeatured } : p)),
+    );
+
+    try {
+      const res = await fetch(`${API_URL}/products/${product._id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isFeatured: nextFeatured }),
+      });
+
+      if (res.status === 401) {
+        handleUnauthorized();
+        return;
+      }
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Failed to update featured status');
+      }
+
+      const updated: Product = await res.json();
+      setProducts((prev) =>
+        prev.map((p) => (p._id === product._id ? { ...p, isFeatured: Boolean(updated.isFeatured) } : p)),
+      );
+      showToast(
+        'success',
+        updated.isFeatured
+          ? `"${product.name}" pinned to Homepage Hero.`
+          : `"${product.name}" removed from Homepage Hero.`,
+      );
+    } catch (error) {
+      setProducts((prev) =>
+        prev.map((p) => (p._id === product._id ? { ...p, isFeatured: product.isFeatured } : p)),
+      );
+      showToast('error', error instanceof Error ? error.message : 'Failed to update featured status.');
+    } finally {
+      setFeaturingId(null);
+    }
+  };
+
   const handleQuickStockSave = async (product: Product, nextStock: number) => {
     if (!Number.isInteger(nextStock) || nextStock < 0) {
       showToast('error', 'Stock must be 0 or greater.');
@@ -433,6 +481,7 @@ function AdminProductsContent() {
     data.append('longevity', formData.longevity);
     data.append('styling', formData.styling);
     data.append('badge', formData.badge);
+    data.append('isFeatured', String(formData.isFeatured));
     data.append('isSoldOut', String(formData.isSoldOut));
 
     if (editingProductId) {
@@ -506,6 +555,7 @@ function AdminProductsContent() {
       longevity: product.longevity || '',
       styling: product.styling || '',
       badge: product.badge || '',
+      isFeatured: Boolean(product.isFeatured),
       isSoldOut: Boolean(product.isSoldOut),
     });
     setIsModalOpen(true);
@@ -558,12 +608,14 @@ function AdminProductsContent() {
     const matchesStock =
       stockFilter === 'all' ||
       (stockFilter === 'low' && p.stock < 10) ||
-      (stockFilter === 'out' && (Boolean(p.isSoldOut) || p.stock <= 0));
+      (stockFilter === 'out' && (Boolean(p.isSoldOut) || p.stock <= 0)) ||
+      (stockFilter === 'featured' && Boolean(p.isFeatured));
     return matchesSearch && matchesCategory && matchesStock;
   });
 
   const lowStockTotal = products.filter((p) => p.stock < 10).length;
   const soldOutTotal = products.filter((p) => Boolean(p.isSoldOut) || p.stock <= 0).length;
+  const featuredTotal = products.filter((p) => Boolean(p.isFeatured)).length;
 
   const stockColorClass = (stock: number) =>
     stock > 10
@@ -713,10 +765,11 @@ function AdminProductsContent() {
           <select
             aria-label="Filter by stock level"
             value={stockFilter}
-            onChange={(e) => setStockFilter(e.target.value as 'all' | 'low' | 'out')}
+            onChange={(e) => setStockFilter(e.target.value as 'all' | 'low' | 'out' | 'featured')}
             className="bg-zinc-50/80 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 text-xs font-medium py-2.5 px-4 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40 w-full sm:w-auto text-zinc-700 dark:text-zinc-300"
           >
-            <option value="all">All Stock ({products.length})</option>
+            <option value="all">All Products ({products.length})</option>
+            <option value="featured">Featured Hero ({featuredTotal})</option>
             <option value="low">Low Stock &lt; 10 ({lowStockTotal})</option>
             <option value="out">Sold Out ({soldOutTotal})</option>
           </select>
@@ -815,6 +868,20 @@ function AdminProductsContent() {
               <div className="flex gap-2 mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-800/60">
                 <button
                   type="button"
+                  onClick={() => void handleToggleFeatured(product)}
+                  disabled={featuringId === product._id}
+                  className={`px-3 py-2 rounded-xl font-semibold text-xs uppercase tracking-wider active:scale-95 transition-all flex items-center justify-center gap-1.5 ${
+                    product.isFeatured
+                      ? 'bg-[#C5A059]/15 text-[#A8853F] dark:text-[#C5A059] border border-[#C5A059]/30'
+                      : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                  }`}
+                  title={product.isFeatured ? 'Remove from Homepage Hero' : 'Feature on Homepage Hero'}
+                >
+                  <Star size={13} className={product.isFeatured ? 'fill-current' : ''} />
+                  Hero
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleEdit(product)}
                   className="flex-1 flex items-center justify-center gap-2 py-2 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-[#C5A059] active:scale-95 rounded-xl font-semibold text-xs uppercase tracking-wider transition-all"
                 >
@@ -889,6 +956,11 @@ function AdminProductsContent() {
                         <div>
                           <div className="flex items-center gap-2">
                             <p className="font-semibold text-zinc-900 dark:text-white text-sm">{product.name}</p>
+                            {product.isFeatured && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#C5A059]/15 text-[#A8853F] dark:text-[#C5A059] text-[10px] font-bold uppercase tracking-wider">
+                                Hero
+                              </span>
+                            )}
                             {product.images?.length > 1 && (
                               <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
                                 {product.images.length} photos
@@ -946,6 +1018,20 @@ function AdminProductsContent() {
                     </td>
                     <td className="px-6 py-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleFeatured(product)}
+                          disabled={featuringId === product._id}
+                          className={`p-2 rounded-lg active:scale-95 transition-all disabled:opacity-50 ${
+                            product.isFeatured
+                              ? 'text-[#C5A059] bg-[#C5A059]/15 hover:bg-[#C5A059]/25'
+                              : 'text-zinc-400 hover:text-[#C5A059] hover:bg-[#C5A059]/10'
+                          }`}
+                          title={product.isFeatured ? 'Featured on Homepage Hero (click to remove)' : 'Feature on Homepage Hero'}
+                          aria-label={product.isFeatured ? `Unfeature ${product.name}` : `Feature ${product.name}`}
+                        >
+                          <Star size={15} className={product.isFeatured ? 'fill-current' : ''} />
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleEdit(product)}
@@ -1192,6 +1278,33 @@ function AdminProductsContent() {
                       placeholder="e.g. 100% Raw Hair"
                       className="w-full px-4 py-2.5 bg-zinc-50/80 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40 text-zinc-900 dark:text-white"
                     />
+                  </div>
+
+                  {/* Feature on Homepage Hero Toggle */}
+                  <div className="md:col-span-2 p-4 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/60 dark:bg-zinc-900/40 flex items-center justify-between gap-4">
+                    <div>
+                      <label className="text-xs font-semibold uppercase tracking-wider text-zinc-900 dark:text-white block">
+                        Feature on Homepage Hero
+                      </label>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                        Pins this piece to the top storefront hero carousel. If none are featured, all pieces rotate.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={formData.isFeatured}
+                      onClick={() => setFormData((prev) => ({ ...prev, isFeatured: !prev.isFeatured }))}
+                      className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                        formData.isFeatured ? 'bg-[#C5A059]' : 'bg-zinc-300 dark:bg-zinc-700'
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                          formData.isFeatured ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
                   </div>
 
                   {/* Dedicated Sold Out Toggle in Modal */}
