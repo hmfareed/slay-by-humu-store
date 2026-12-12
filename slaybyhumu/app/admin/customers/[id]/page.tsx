@@ -5,7 +5,48 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { API_URL } from '@/src/lib/api';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Mail, Phone, Calendar, MapPin, ShoppingBag, DollarSign, UserX, UserCheck, Trash2, CheckCircle2, AlertCircle, X, KeyRound, Copy, Check } from 'lucide-react';
+import {
+  ArrowLeft,
+  Mail,
+  Phone,
+  Calendar,
+  MapPin,
+  ShoppingBag,
+  DollarSign,
+  UserX,
+  UserCheck,
+  Trash2,
+  CheckCircle2,
+  AlertCircle,
+  X,
+  KeyRound,
+  Copy,
+  Check,
+  MessageCircle,
+  RefreshCw,
+} from 'lucide-react';
+import { hasSession, setCachedUser } from '@/src/lib/session';
+import { customerWhatsappLink } from '@/src/lib/contact';
+
+interface CustomerOrder {
+  _id: string;
+  orderNumber?: string;
+  createdAt: string;
+  items?: unknown[];
+  status: string;
+  paymentStatus?: string;
+  totalAmount: number;
+}
+
+interface CustomerAddress {
+  _id: string;
+  name?: string;
+  street?: string;
+  city?: string;
+  region?: string;
+  phone?: string;
+  isDefault?: boolean;
+}
 
 interface UserProfile {
   _id: string;
@@ -19,8 +60,8 @@ interface UserProfile {
   totalOrders: number;
   totalSpent: number;
   paidOrders?: number;
-  orders: any[];
-  addresses: any[];
+  orders: CustomerOrder[];
+  addresses: CustomerAddress[];
 }
 
 export default function CustomerProfilePage() {
@@ -28,6 +69,8 @@ export default function CustomerProfilePage() {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
 
   // System popup state (no browser confirm/alert)
@@ -46,19 +89,56 @@ export default function CustomerProfilePage() {
   };
 
   useEffect(() => {
-    const fetchUser = async () => {
+    let active = true;
+
+    const loadUser = async () => {
       try {
-        const res = await fetch(`${API_URL}/users/${id}`);
-        const data = await res.json();
-        if (res.ok) setUser(data);
+        if (!hasSession()) {
+          window.location.href = '/login';
+          return;
+        }
+        const res = await fetch(`${API_URL}/users/${id}`, { cache: 'no-store' });
+        if (!active) return;
+
+        if (res.status === 401) {
+          setCachedUser(null);
+          setErrorMessage('Your session has expired. Redirecting to login...');
+          setTimeout(() => {
+            window.location.href = '/login?expired=true';
+          }, 1200);
+          return;
+        }
+
+        if (res.status === 403) {
+          setErrorMessage('Access denied: You are not authorized as an administrator.');
+          return;
+        }
+
+        const data = await res.json().catch(() => null);
+        if (!active) return;
+        if (res.ok && data) {
+          setUser(data);
+          setErrorMessage(null);
+        } else if (res.status === 404) {
+          setUser(null);
+          setErrorMessage(null);
+        } else {
+          setErrorMessage(data?.message || 'Failed to load customer account.');
+        }
       } catch (error) {
-        console.error('Error:', error);
+        if (!active) return;
+        console.error('Error loading customer:', error);
+        setErrorMessage('Network error while connecting to server. Please try again.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
-    fetchUser();
-  }, [id]);
+
+    void loadUser();
+    return () => {
+      active = false;
+    };
+  }, [id, refreshKey]);
 
   const handleToggleStatus = async () => {
     if (!user) return;
@@ -67,6 +147,11 @@ export default function CustomerProfilePage() {
       const res = await fetch(`${API_URL}/users/${user._id}/status`, {
         method: 'PUT',
       });
+      if (res.status === 401) {
+        setCachedUser(null);
+        window.location.href = '/login?expired=true';
+        return;
+      }
       if (res.ok) {
         const data = await res.json();
         setUser({ ...user, isActive: data.isActive });
@@ -89,11 +174,16 @@ export default function CustomerProfilePage() {
       const res = await fetch(`${API_URL}/users/${user._id}`, {
         method: 'DELETE',
       });
+      if (res.status === 401) {
+        setCachedUser(null);
+        window.location.href = '/login?expired=true';
+        return;
+      }
       if (res.ok) {
         setShowDeleteConfirm(false);
         router.push('/admin/customers');
       } else {
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         showToast('error', data.message || 'Failed to delete client');
       }
     } catch (error) {
@@ -109,6 +199,11 @@ export default function CustomerProfilePage() {
     setActionLoading(true);
     try {
       const res = await fetch(`${API_URL}/users/${user._id}/password-reset`, { method: 'POST' });
+      if (res.status === 401) {
+        setCachedUser(null);
+        window.location.href = '/login?expired=true';
+        return;
+      }
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.temporaryPassword) {
         setTempPassword(data.temporaryPassword);
@@ -160,10 +255,40 @@ export default function CustomerProfilePage() {
             </div>
           </div>
           <div className="grid grid-cols-4 gap-4 pt-6 border-t border-zinc-100 dark:border-zinc-800/60">
-            {[1, 2, 3, 4].map(i => (
+            {[1, 2, 3, 4].map((i) => (
               <div key={i} className="h-14 bg-zinc-100 dark:bg-zinc-800/40 rounded-xl"></div>
             ))}
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (errorMessage) {
+    return (
+      <div className="space-y-6">
+        <Link
+          href="/admin/customers"
+          className="inline-flex items-center gap-2 text-zinc-500 hover:text-[#C5A059] text-xs font-semibold uppercase tracking-wider"
+        >
+          <ArrowLeft size={14} /> Back to Client Directory
+        </Link>
+        <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 p-5 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-rose-700 dark:text-rose-400">
+          <div className="flex items-center gap-3">
+            <AlertCircle size={20} className="shrink-0" />
+            <p className="text-sm font-medium">{errorMessage}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setErrorMessage(null);
+              setRefreshKey((k) => k + 1);
+            }}
+            className="flex items-center gap-2 px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold"
+          >
+            <RefreshCw size={14} /> Retry
+          </button>
         </div>
       </div>
     );
@@ -181,9 +306,22 @@ export default function CustomerProfilePage() {
     return 'bg-[#C5A059]/10 text-[#C5A059] border border-[#C5A059]/30';
   };
 
+  const paymentBadge = (ps?: string) => {
+    const s = (ps || 'unpaid').toLowerCase();
+    if (s === 'paid') return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20';
+    if (s === 'refunded') return 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20';
+    return 'bg-zinc-100 text-zinc-500 border border-zinc-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700';
+  };
+
+  const bestPhone = user.phone || user.addresses?.find((a) => a.phone)?.phone || '';
+  const waUrl = customerWhatsappLink(
+    bestPhone,
+    `Hi ${user.name.split(' ')[0] || 'there'}, this is Slay by Humu.`,
+  );
+
   return (
     <div className="space-y-8 pb-12 relative">
-      {/* In-App Floating Toast Notification (System Popup) */}
+      {/* In-App Floating Toast Notification */}
       <AnimatePresence>
         {notification && (
           <motion.div
@@ -202,8 +340,10 @@ export default function CustomerProfilePage() {
               <AlertCircle size={16} className="text-rose-400 flex-shrink-0" />
             )}
             <span>{notification.message}</span>
-            <button 
-              onClick={() => setNotification(null)} 
+            <button
+              type="button"
+              onClick={() => setNotification(null)}
+              aria-label="Dismiss notification"
               className="ml-2 p-1 text-zinc-400 hover:text-white dark:hover:text-zinc-900 transition-colors"
             >
               <X size={14} />
@@ -213,8 +353,8 @@ export default function CustomerProfilePage() {
       </AnimatePresence>
 
       {/* Back Button */}
-      <Link 
-        href="/admin/customers" 
+      <Link
+        href="/admin/customers"
         className="inline-flex items-center gap-2 text-zinc-500 hover:text-[#C5A059] active:scale-95 transition-all text-xs font-semibold uppercase tracking-wider"
       >
         <ArrowLeft size={14} /> Back to Client Directory
@@ -225,12 +365,15 @@ export default function CustomerProfilePage() {
         <div className="flex flex-col sm:flex-row items-start gap-6">
           <div className="w-20 h-20 rounded-2xl flex items-center justify-center font-serif text-3xl font-bold text-[#C5A059] bg-zinc-900 dark:bg-zinc-800 border-2 border-[#C5A059]/30 overflow-hidden flex-shrink-0 shadow-sm">
             {user.avatar ? (
-              <img 
-                src={user.avatar} 
-                alt="" 
-                referrerPolicy="no-referrer" 
-                onError={(e) => { e.currentTarget.style.display = 'none'; }} 
-                className="w-full h-full object-cover" 
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={user.avatar}
+                alt=""
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+                className="w-full h-full object-cover"
               />
             ) : (
               user.name.charAt(0).toUpperCase()
@@ -239,9 +382,13 @@ export default function CustomerProfilePage() {
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-3 flex-wrap">
               <h1 className="font-serif text-2xl font-bold text-zinc-900 dark:text-white">{user.name}</h1>
-              <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium border ${
-                user.isActive ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' : 'bg-zinc-100 text-zinc-500 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-500'
-              }`}>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                  user.isActive
+                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                    : 'bg-zinc-100 text-zinc-500 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-500'
+                }`}
+              >
                 {user.isActive ? 'Active' : 'Disabled'}
               </span>
               {user.role === 'admin' && (
@@ -251,41 +398,73 @@ export default function CustomerProfilePage() {
               )}
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-zinc-500 dark:text-zinc-400">
-              <span className="flex items-center gap-1.5"><Mail size={13} className="text-[#C5A059]" /> {user.email}</span>
-              {user.phone && <span className="flex items-center gap-1.5 font-mono tabular-nums"><Phone size={13} className="text-[#C5A059]" /> {user.phone}</span>}
-              <span className="flex items-center gap-1.5 tabular-nums"><Calendar size={13} className="text-[#C5A059]" /> Member since {new Date(user.createdAt).toLocaleDateString()}</span>
+              <span className="flex items-center gap-1.5">
+                <Mail size={13} className="text-[#C5A059]" /> {user.email}
+              </span>
+              {bestPhone && (
+                <span className="flex items-center gap-1.5 font-mono tabular-nums">
+                  <Phone size={13} className="text-[#C5A059]" /> {bestPhone}
+                </span>
+              )}
+              <span className="flex items-center gap-1.5 tabular-nums">
+                <Calendar size={13} className="text-[#C5A059]" /> Member since {new Date(user.createdAt).toLocaleDateString()}
+              </span>
             </div>
           </div>
+
           {/* Actions */}
-          {user.role !== 'admin' && (
-            <div className="flex flex-wrap gap-2 flex-shrink-0 self-start">
-              <button
-                onClick={handleToggleStatus}
-                disabled={actionLoading}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all border active:scale-95 ${
-                  user.isActive
-                    ? 'border-amber-200 text-amber-700 hover:bg-amber-50 dark:border-amber-500/20 dark:text-amber-400 dark:hover:bg-amber-500/10'
-                    : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/20 dark:text-emerald-400 dark:hover:bg-emerald-500/10'
-                }`}
+          <div className="flex flex-wrap gap-2 flex-shrink-0 self-start">
+            {waUrl && (
+              <a
+                href={waUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider bg-emerald-600 hover:bg-emerald-700 text-white active:scale-95 transition-all shadow-sm"
               >
-                {user.isActive ? <><UserX size={14} /> Suspend</> : <><UserCheck size={14} /> Reinstate</>}
-              </button>
-              <button
-                onClick={() => setShowResetConfirm(true)}
-                disabled={actionLoading}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider border border-[#C5A059]/40 text-[#A8853F] hover:bg-[#C5A059]/10 dark:text-[#C5A059] active:scale-95 transition-all"
-              >
-                <KeyRound size={14} /> Reset Password
-              </button>
-              <button
-                onClick={() => setShowDeleteConfirm(true)}
-                disabled={actionLoading}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider border border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-500/20 dark:text-rose-400 dark:hover:bg-rose-500/10 active:scale-95 transition-all"
-              >
-                <Trash2 size={14} /> Delete
-              </button>
-            </div>
-          )}
+                <MessageCircle size={14} /> WhatsApp
+              </a>
+            )}
+            {user.role !== 'admin' && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleToggleStatus}
+                  disabled={actionLoading}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all border active:scale-95 ${
+                    user.isActive
+                      ? 'border-amber-200 text-amber-700 hover:bg-amber-50 dark:border-amber-500/20 dark:text-amber-400 dark:hover:bg-amber-500/10'
+                      : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/20 dark:text-emerald-400 dark:hover:bg-emerald-500/10'
+                  }`}
+                >
+                  {user.isActive ? (
+                    <>
+                      <UserX size={14} /> Suspend
+                    </>
+                  ) : (
+                    <>
+                      <UserCheck size={14} /> Reinstate
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowResetConfirm(true)}
+                  disabled={actionLoading}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider border border-[#C5A059]/40 text-[#A8853F] hover:bg-[#C5A059]/10 dark:text-[#C5A059] active:scale-95 transition-all"
+                >
+                  <KeyRound size={14} /> Reset Password
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteConfirm(true)}
+                  disabled={actionLoading}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider border border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-500/20 dark:text-rose-400 dark:hover:bg-rose-500/10 active:scale-95 transition-all"
+                >
+                  <Trash2 size={14} /> Delete
+                </button>
+              </>
+            )}
+          </div>
         </div>
 
         {/* Stats Row */}
@@ -294,7 +473,12 @@ export default function CustomerProfilePage() {
             { label: 'Total Orders', value: user.totalOrders, icon: ShoppingBag, isCurrency: false },
             { label: 'Total Expenditure', value: `₵${Number(user.totalSpent || 0).toLocaleString()}`, icon: DollarSign, isCurrency: true },
             { label: 'Saved Addresses', value: user.addresses?.length || 0, icon: MapPin, isCurrency: false },
-            { label: 'Avg. Transaction', value: (user.paidOrders ?? 0) > 0 ? `₵${Math.round(user.totalSpent / (user.paidOrders as number)).toLocaleString()}` : '₵0', icon: DollarSign, isCurrency: true },
+            {
+              label: 'Avg. Transaction',
+              value: (user.paidOrders ?? 0) > 0 ? `₵${Math.round(user.totalSpent / (user.paidOrders as number)).toLocaleString()}` : '₵0',
+              icon: DollarSign,
+              isCurrency: true,
+            },
           ].map((stat, i) => {
             const Icon = stat.icon;
             return (
@@ -320,7 +504,7 @@ export default function CustomerProfilePage() {
         <div className="lg:col-span-2 bg-white dark:bg-[#121212] border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl overflow-hidden shadow-sm">
           <div className="p-6 border-b border-zinc-100 dark:border-zinc-800/60">
             <h2 className="font-serif text-lg font-semibold text-zinc-900 dark:text-white">Order History</h2>
-            <p className="text-xs text-zinc-500 mt-0.5">Purchases initiated by this client</p>
+            <p className="text-xs text-zinc-500 mt-0.5">Purchases initiated by this client — click any order to inspect</p>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm whitespace-nowrap">
@@ -329,28 +513,43 @@ export default function CustomerProfilePage() {
                   <th className="px-6 py-3.5">Order ID</th>
                   <th className="px-6 py-3.5">Date</th>
                   <th className="px-6 py-3.5">Items</th>
+                  <th className="px-6 py-3.5">Payment</th>
                   <th className="px-6 py-3.5">Status</th>
                   <th className="px-6 py-3.5 text-right">Total</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60">
-                {(!user.orders || user.orders.length === 0) ? (
+                {!user.orders || user.orders.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-6 py-8 text-center text-zinc-500 text-sm">
+                    <td colSpan={6} className="px-6 py-8 text-center text-zinc-500 text-sm">
                       No order history recorded for this client.
                     </td>
                   </tr>
                 ) : (
-                  user.orders.map((order: any) => (
-                    <tr key={order._id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-900/40 transition-colors">
-                      <td className="px-6 py-3.5 font-mono font-medium text-xs text-zinc-900 dark:text-white tabular-nums">
-                        {order.orderNumber || `#${order._id.substring(0, 8)}`}
+                  user.orders.map((order) => (
+                    <tr
+                      key={order._id}
+                      onClick={() => router.push(`/admin/orders?order=${encodeURIComponent(order._id)}`)}
+                      className="cursor-pointer hover:bg-zinc-50/80 dark:hover:bg-zinc-900/50 transition-colors group"
+                    >
+                      <td className="px-6 py-3.5 font-mono font-medium text-xs text-zinc-900 dark:text-white group-hover:text-[#C5A059] transition-colors tabular-nums">
+                        <Link
+                          href={`/admin/orders?order=${encodeURIComponent(order._id)}`}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {order.orderNumber || `#${order._id.substring(0, 8)}`}
+                        </Link>
                       </td>
                       <td className="px-6 py-3.5 text-xs text-zinc-500 tabular-nums">
                         {new Date(order.createdAt).toLocaleDateString()}
                       </td>
                       <td className="px-6 py-3.5 text-xs text-zinc-500">
                         {order.items?.length || 0} item{order.items?.length === 1 ? '' : 's'}
+                      </td>
+                      <td className="px-6 py-3.5">
+                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium capitalize ${paymentBadge(order.paymentStatus)}`}>
+                          {order.paymentStatus || 'unpaid'}
+                        </span>
                       </td>
                       <td className="px-6 py-3.5">
                         <span className={`px-2.5 py-1 rounded-full text-xs font-medium capitalize border ${statusBadge(order.status)}`}>
@@ -375,16 +574,18 @@ export default function CustomerProfilePage() {
             <p className="text-xs text-zinc-500 mt-0.5">Recorded delivery locations</p>
           </div>
           <div className="p-6 space-y-3.5">
-            {(!user.addresses || user.addresses.length === 0) ? (
+            {!user.addresses || user.addresses.length === 0 ? (
               <p className="text-zinc-500 text-xs text-center py-6">No saved addresses on file.</p>
             ) : (
-              user.addresses.map((addr: any) => (
+              user.addresses.map((addr) => (
                 <div key={addr._id} className="p-4 bg-zinc-50/80 dark:bg-zinc-900/60 rounded-xl border border-zinc-100 dark:border-zinc-800/60">
                   <div className="flex items-start gap-3">
                     <MapPin size={15} className="text-[#C5A059] mt-0.5 flex-shrink-0" />
                     <div className="text-xs">
                       <p className="font-semibold text-zinc-900 dark:text-white">{addr.name}</p>
-                      <p className="text-zinc-600 dark:text-zinc-400 mt-0.5">{addr.street}, {addr.city}</p>
+                      <p className="text-zinc-600 dark:text-zinc-400 mt-0.5">
+                        {addr.street}, {addr.city}
+                      </p>
                       <p className="text-zinc-500">{addr.region}</p>
                       {addr.phone && <p className="text-zinc-500 font-mono tabular-nums mt-1">📞 {addr.phone}</p>}
                       {addr.isDefault && (
@@ -401,7 +602,7 @@ export default function CustomerProfilePage() {
         </div>
       </div>
 
-      {/* Client Deletion Confirmation Dialog (System Modal Popup) */}
+      {/* Client Deletion Confirmation Dialog */}
       <AnimatePresence>
         {showDeleteConfirm && (
           <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
@@ -424,7 +625,8 @@ export default function CustomerProfilePage() {
               <div className="text-center mb-6">
                 <h3 className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-2">Delete Client Account?</h3>
                 <p className="text-zinc-500 dark:text-zinc-400 text-xs leading-relaxed">
-                  Are you sure you want to permanently erase the client account for <span className="font-semibold text-zinc-900 dark:text-white">"{user.name}"</span>?
+                  Are you sure you want to permanently erase the client account for{' '}
+                  <span className="font-semibold text-zinc-900 dark:text-white">&ldquo;{user.name}&rdquo;</span>?
                 </p>
                 <p className="text-zinc-500 dark:text-zinc-400 text-xs leading-relaxed mt-2">
                   Their saved addresses, cart, wishlist, notifications, reviews and photos are deleted too. Their orders are kept for your records.
@@ -435,6 +637,7 @@ export default function CustomerProfilePage() {
               </div>
               <div className="flex flex-col gap-2.5">
                 <button
+                  type="button"
                   onClick={handleDeleteConfirmed}
                   disabled={actionLoading}
                   className="w-full py-3 bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
@@ -449,6 +652,7 @@ export default function CustomerProfilePage() {
                   )}
                 </button>
                 <button
+                  type="button"
                   onClick={() => setShowDeleteConfirm(false)}
                   disabled={actionLoading}
                   className="w-full py-3 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:scale-[0.98] text-zinc-900 dark:text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all disabled:opacity-50"
@@ -461,7 +665,7 @@ export default function CustomerProfilePage() {
         )}
       </AnimatePresence>
 
-      {/* Password Reset Dialog: confirm, then show the temporary password once */}
+      {/* Password Reset Dialog */}
       <AnimatePresence>
         {showResetConfirm && (
           <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
@@ -488,7 +692,9 @@ export default function CustomerProfilePage() {
               {!tempPassword ? (
                 <>
                   <div className="text-center mb-6">
-                    <h3 id="reset-dialog-title" className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-2">Reset Password?</h3>
+                    <h3 id="reset-dialog-title" className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-2">
+                      Reset Password?
+                    </h3>
                     <p className="text-zinc-500 dark:text-zinc-400 text-xs leading-relaxed">
                       This sets a temporary password for <span className="font-semibold text-zinc-900 dark:text-white">&ldquo;{user.name}&rdquo;</span>.
                       Their current password stops working straight away.
@@ -499,6 +705,7 @@ export default function CustomerProfilePage() {
                   </div>
                   <div className="flex flex-col gap-2.5">
                     <button
+                      type="button"
                       onClick={handleResetConfirmed}
                       disabled={actionLoading}
                       className="w-full py-3 bg-zinc-900 hover:bg-zinc-800 dark:bg-[#C5A059] dark:hover:bg-[#b8924d] dark:text-zinc-900 active:scale-[0.98] text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
@@ -513,6 +720,7 @@ export default function CustomerProfilePage() {
                       )}
                     </button>
                     <button
+                      type="button"
                       onClick={closeResetDialog}
                       disabled={actionLoading}
                       className="w-full py-3 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:scale-[0.98] text-zinc-900 dark:text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all disabled:opacity-50"
@@ -524,7 +732,9 @@ export default function CustomerProfilePage() {
               ) : (
                 <>
                   <div className="text-center mb-5">
-                    <h3 id="reset-dialog-title" className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-2">Temporary Password</h3>
+                    <h3 id="reset-dialog-title" className="font-serif text-xl font-bold text-zinc-900 dark:text-white mb-2">
+                      Temporary Password
+                    </h3>
                     <p className="text-zinc-500 dark:text-zinc-400 text-xs leading-relaxed">
                       Send this to {user.name.split(' ')[0]} privately, for example on WhatsApp.
                     </p>
@@ -537,19 +747,38 @@ export default function CustomerProfilePage() {
                   </p>
                   <div className="grid grid-cols-2 gap-2.5 mb-2.5">
                     <button
+                      type="button"
                       onClick={() => copy('password')}
                       className="py-3 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:scale-[0.98] text-zinc-900 dark:text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2"
                     >
-                      {copied === 'password' ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Password</>}
+                      {copied === 'password' ? (
+                        <>
+                          <Check size={14} /> Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={14} /> Password
+                        </>
+                      )}
                     </button>
                     <button
+                      type="button"
                       onClick={() => copy('message')}
                       className="py-3 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:scale-[0.98] text-zinc-900 dark:text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2"
                     >
-                      {copied === 'message' ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Message</>}
+                      {copied === 'message' ? (
+                        <>
+                          <Check size={14} /> Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={14} /> Message
+                        </>
+                      )}
                     </button>
                   </div>
                   <button
+                    type="button"
                     onClick={closeResetDialog}
                     className="w-full py-3 bg-zinc-900 hover:bg-zinc-800 dark:bg-[#C5A059] dark:hover:bg-[#b8924d] dark:text-zinc-900 active:scale-[0.98] text-white rounded-xl font-semibold text-xs uppercase tracking-wider transition-all"
                   >
