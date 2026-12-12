@@ -2,12 +2,14 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Package, ChevronRight, RefreshCw, Clock, CheckCircle2, Truck, PackageCheck, X, CreditCard, Loader2, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Package, ChevronRight, RefreshCw, Clock, CheckCircle2, Truck, PackageCheck, X, CreditCard, Loader2, Receipt, type LucideIcon } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
 import { useNotification } from '@/src/context/NotificationContext';
+import { useStoreSettings } from '@/src/context/StoreSettingsContext';
 import { useRouter } from 'next/navigation';
 import { API_URL } from '@/src/lib/api';
 import { getOptimizedImageUrl } from '@/src/lib/images';
+import { openCustomerReceipt } from '@/src/lib/customerReceipt';
 
 const API = API_URL;
 
@@ -25,10 +27,15 @@ interface Order {
   deliveryFee?: number;
   discountAmount?: number;
   couponCode?: string;
+  processingFee?: number;
+  chargedAmount?: number;
   totalAmount: number;
   status: string;
   paymentStatus?: string;
-  shippingAddress: { address: string; city: string; region?: string; country: string; postalCode?: string };
+  paymentMethod?: string;
+  paystackReference?: string | null;
+  contact?: { name?: string; email?: string; phone?: string };
+  shippingAddress: { address: string; city: string; region?: string; country: string; postalCode?: string; phoneNumber?: string; deliveryInstructions?: string };
   fulfillment?: { courierName?: string; courierPhone?: string; trackingNumber?: string };
   createdAt: string;
 }
@@ -44,8 +51,9 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; 
 };
 
 export default function OrdersPage() {
-  const { isLoggedIn, isLoading: authLoading } = useAuth();
+  const { user, isLoggedIn, isLoading: authLoading } = useAuth();
   const { showNotification } = useNotification();
+  const { settings } = useStoreSettings();
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -138,6 +146,45 @@ export default function OrdersPage() {
       }
     } catch {
       showNotification('Network error. Unable to cancel order.', 'error');
+    }
+  };
+
+  const handlePrintReceipt = (order: Order) => {
+    const opened = openCustomerReceipt(
+      {
+        orderId: order._id,
+        orderNumber: order.orderNumber,
+        createdAt: order.createdAt,
+        status: order.status,
+        paymentStatus: order.paymentStatus,
+        paymentMethod: order.paymentMethod || 'Paystack',
+        paymentReference: order.paystackReference || undefined,
+        customerName: order.contact?.name || user?.name,
+        customerEmail: order.contact?.email || user?.email,
+        customerPhone: order.contact?.phone || order.shippingAddress?.phoneNumber,
+        shippingAddress: order.shippingAddress,
+        fulfillment: order.fulfillment,
+        items: order.items.map((item) => ({
+          name: item.product?.name || 'Product unavailable',
+          quantity: item.quantity,
+          price: item.price,
+        })),
+        subtotal: order.subtotal,
+        deliveryFee: order.deliveryFee,
+        discountAmount: order.discountAmount,
+        couponCode: order.couponCode,
+        processingFee: order.processingFee,
+        chargedAmount: order.chargedAmount,
+        totalAmount: order.totalAmount,
+      },
+      {
+        storeName: settings.storeName,
+        contactEmail: settings.contactEmail,
+        contactPhone: settings.contactPhone,
+      },
+    );
+    if (!opened) {
+      showNotification('Could not open the receipt dialog. Please try again.', 'error');
     }
   };
 
@@ -327,12 +374,22 @@ export default function OrdersPage() {
                   {/* Expanded Detail */}
                   {isExpanded && (
                     <div className="border-t border-brand-text/5 px-5 py-5">
-                      {/* Order ref */}
-                      <div className="flex justify-between items-center mb-5">
-                        <span className="text-[10px] font-sans uppercase tracking-widest text-brand-muted">Order Number</span>
-                        <span className="font-mono text-xs font-semibold text-brand-text">
-                          {order.orderNumber || `#${order._id.slice(-8).toUpperCase()}`}
-                        </span>
+                      {/* Order ref & Receipt action */}
+                      <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
+                        <div>
+                          <span className="text-[10px] font-sans uppercase tracking-widest text-brand-muted block">Order Number</span>
+                          <span className="font-mono text-xs font-semibold text-brand-text">
+                            {order.orderNumber || `#${order._id.slice(-8).toUpperCase()}`}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handlePrintReceipt(order)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-brand-text/15 hover:border-brand-accent hover:text-brand-accent text-[11px] font-sans font-medium uppercase tracking-wider text-brand-text transition-colors"
+                        >
+                          <Receipt className="w-3.5 h-3.5" />
+                          Print / Save Receipt
+                        </button>
                       </div>
 
                       {/* Progress Timeline */}

@@ -30,6 +30,16 @@ export const GET = handler<{ reference: string }>(async (req, { reference }) => 
     const result = await markOrderPaid(order, amount);
     if (result === 'underpaid') return fail(400, 'Payment amount does not match order total');
 
+    await order.populate('items.product', 'name');
+    const receiptItems = (order.items || []).map((item) => {
+      const prod = item.product as unknown as { name?: string } | null;
+      return {
+        name: prod?.name || 'Item',
+        quantity: item.quantity,
+        price: item.price,
+      };
+    });
+
     return json({
       message: 'Payment verified successfully',
       order: {
@@ -37,8 +47,25 @@ export const GET = handler<{ reference: string }>(async (req, { reference }) => 
         orderNumber: order.orderNumber,
         status: order.status,
         paymentStatus: order.paymentStatus,
+        paymentMethod: order.paymentMethod || 'Paystack',
+        createdAt: order.createdAt,
+        subtotal: order.subtotal,
+        deliveryFee: order.deliveryFee ?? 0,
+        discountAmount: order.discountAmount ?? 0,
+        couponCode: order.couponCode || undefined,
+        processingFee: order.processingFee ?? 0,
+        chargedAmount: order.chargedAmount,
         totalAmount: order.totalAmount,
         isGuest: !order.user,
+        items: receiptItems,
+        // Public endpoint: city/region/country only — never expose street address, phone, or email
+        deliveryLocation: order.shippingAddress
+          ? {
+              city: order.shippingAddress.city || '',
+              region: order.shippingAddress.region || '',
+              country: order.shippingAddress.country || '',
+            }
+          : undefined,
       },
     });
   } catch (error) {
