@@ -67,8 +67,8 @@ function TrackOrderContent() {
             <div>
               <h1 className="text-3xl font-serif font-bold tracking-tight mb-2">Track your order</h1>
               <p className="text-sm text-brand-muted">
-                Checked out as a guest? Enter the order number from your confirmation and the email or phone number you used.
-                Have an account? <Link href="/login?redirect=/account/orders" className="text-brand-accent hover:underline">Log in</Link> instead.
+                Enter the order number from your confirmation and the email or phone number you used at checkout.
+                You can also <Link href="/login?redirect=/account/orders" className="text-brand-accent hover:underline">log in</Link> to see your full order history.
               </p>
             </div>
 

@@ -48,29 +48,43 @@ export const buildOrderItems = async (requested: RequestedItem[]) => {
 type PopulatedProduct = { _id: Types.ObjectId; name?: string; images?: string[] } | null;
 
 // Public-safe view of an order for guest tracking (no internal fields)
-export const toTrackingView = (order: IOrder) => ({
-  _id: order._id,
-  orderNumber: order.orderNumber,
-  status: order.status,
-  paymentStatus: order.paymentStatus,
-  paymentMethod: order.paymentMethod,
-  subtotal: order.subtotal,
-  deliveryFee: order.deliveryFee ?? 0,
-  totalAmount: order.totalAmount,
-  processingFee: order.processingFee,
-  chargedAmount: order.chargedAmount,
-  shippingAddress: order.shippingAddress,
-  guest: order.guest ? { name: order.guest.name } : undefined,
-  isClaimed: !!order.user,
-  createdAt: order.createdAt,
-  items: order.items.map((i) => {
-    const product = i.product as unknown as PopulatedProduct;
-    return {
-      quantity: i.quantity,
-      price: i.price,
-      product: product ? { _id: product._id, name: product.name, images: (product.images || []).slice(0, 1) } : null,
-    };
-  }),
-});
+export const toTrackingView = (order: IOrder) => {
+  const hasFulfillment = Boolean(
+    order.fulfillment?.courierName ||
+      order.fulfillment?.courierPhone ||
+      order.fulfillment?.trackingNumber,
+  );
+  return {
+    _id: order._id,
+    orderNumber: order.orderNumber,
+    status: order.status,
+    paymentStatus: order.paymentStatus,
+    paymentMethod: order.paymentMethod,
+    subtotal: order.subtotal,
+    deliveryFee: order.deliveryFee ?? 0,
+    totalAmount: order.totalAmount,
+    processingFee: order.processingFee,
+    chargedAmount: order.chargedAmount,
+    shippingAddress: order.shippingAddress,
+    fulfillment: hasFulfillment
+      ? {
+          courierName: order.fulfillment?.courierName || '',
+          courierPhone: order.fulfillment?.courierPhone || '',
+          trackingNumber: order.fulfillment?.trackingNumber || '',
+        }
+      : undefined,
+    guest: order.guest ? { name: order.guest.name } : undefined,
+    isClaimed: !!order.user,
+    createdAt: order.createdAt,
+    items: order.items.map((i) => {
+      const product = i.product as unknown as PopulatedProduct;
+      return {
+        quantity: i.quantity,
+        price: i.price,
+        product: product ? { _id: product._id, name: product.name, images: (product.images || []).slice(0, 1) } : null,
+      };
+    }),
+  };
+};
 
 export const TOKEN_REGEX = /^[a-f\d]{64}$/i;

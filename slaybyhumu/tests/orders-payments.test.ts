@@ -255,6 +255,42 @@ describe('guest tracking and claiming', () => {
     expect((await call(claim.POST, 'POST', '/api/orders/claim', { token, body: { token: guestToken } })).status).toBe(200);
     expect((await call(claim.POST, 'POST', '/api/orders/claim', { token, body: { token: guestToken } })).status).toBe(404);
   });
+
+  it('lets signed-in customers track orders by order number + email/phone and surfaces fulfillment without adminNotes', async () => {
+    const owner = await createUser({ name: 'Akosua' });
+    await call(cart.POST, 'POST', '/api/cart', { token: owner.token, body: { productId: bob, quantity: 1 } });
+    const placed = await call(orders.POST, 'POST', '/api/orders', { token: owner.token, body: { shippingAddress: ship } });
+    const { _id, orderNumber } = placed.data.order;
+
+    await Order.updateOne(
+      { _id },
+      {
+        fulfillment: { courierName: 'Bolt Rider', courierPhone: '0241112222', trackingNumber: 'BOLT-88' },
+        adminNotes: 'Secret staff note',
+      },
+    );
+
+    const foundByEmail = await call(track.POST, 'POST', '/api/orders/track', {
+      body: { orderNumber, contact: owner.user.email },
+    });
+    expect(foundByEmail.status).toBe(200);
+    expect(foundByEmail.data.fulfillment).toEqual({
+      courierName: 'Bolt Rider',
+      courierPhone: '0241112222',
+      trackingNumber: 'BOLT-88',
+    });
+    expect(foundByEmail.data.adminNotes).toBeUndefined();
+
+    const foundByPhone = await call(track.POST, 'POST', '/api/orders/track', {
+      body: { orderNumber, contact: '0241234567' },
+    });
+    expect(foundByPhone.status).toBe(200);
+
+    const wrong = await call(track.POST, 'POST', '/api/orders/track', {
+      body: { orderNumber, contact: 'wrong@example.com' },
+    });
+    expect(wrong.status).toBe(404);
+  });
 });
 
 describe('viewing and managing orders', () => {

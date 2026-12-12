@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Truck, Phone } from 'lucide-react';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 
 export type TrackedOrder = {
@@ -16,6 +17,7 @@ export type TrackedOrder = {
   isClaimed?: boolean;
   createdAt: string;
   shippingAddress?: { address: string; city: string; region?: string; country: string; postalCode?: string; deliveryInstructions?: string };
+  fulfillment?: { courierName?: string; courierPhone?: string; trackingNumber?: string };
   items: { quantity: number; price: number; product: { _id: string; name: string; images?: string[] } | null }[];
 };
 
@@ -103,6 +105,31 @@ export default function OrderTrackingView({ order, claimHref }: { order: Tracked
           <dt>Total</dt><dd className="tabular-nums">{formatGHS(order.chargedAmount || order.totalAmount)}</dd>
         </div>
       </dl>
+
+      {order.fulfillment &&
+        (order.fulfillment.courierName || order.fulfillment.courierPhone || order.fulfillment.trackingNumber) && (
+          <div className="mb-8 p-4 rounded-2xl bg-brand-bg border border-brand-text/10 text-sm space-y-1.5">
+            <p className="text-xs tracking-widest uppercase text-brand-accent font-semibold flex items-center gap-1.5">
+              <Truck className="w-3.5 h-3.5" /> Dispatch &amp; Rider Details
+            </p>
+            {order.fulfillment.courierName && (
+              <p className="font-medium text-brand-text">Courier: {order.fulfillment.courierName}</p>
+            )}
+            {order.fulfillment.courierPhone && (
+              <p className="text-brand-muted flex items-center gap-1.5">
+                <Phone className="w-3.5 h-3.5 text-brand-accent" />
+                <a href={`tel:${order.fulfillment.courierPhone.replace(/\s+/g, '')}`} className="font-mono hover:text-brand-accent underline">
+                  {order.fulfillment.courierPhone}
+                </a>
+              </p>
+            )}
+            {order.fulfillment.trackingNumber && (
+              <p className="text-xs text-brand-muted">
+                Tracking Ref: <span className="font-mono font-semibold text-brand-text">{order.fulfillment.trackingNumber}</span>
+              </p>
+            )}
+          </div>
+        )}
 
       {order.shippingAddress && (
         <div className="text-sm mb-8">

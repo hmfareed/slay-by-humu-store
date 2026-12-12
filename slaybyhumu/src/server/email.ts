@@ -523,6 +523,30 @@ export async function sendOrderStatusEmail(
   const orderRef = order.orderNumber || String(order._id).slice(-8).toUpperCase();
   const trackUrl = trackingUrlForOrder(order);
 
+  const fulfillment = order.fulfillment;
+  const hasFulfillment = Boolean(
+    fulfillment?.courierName || fulfillment?.courierPhone || fulfillment?.trackingNumber,
+  );
+  const fulfillmentHtml = hasFulfillment
+    ? `
+    <div style="background-color:#FAF8F5;border:1px solid #EAE4DC;border-radius:12px;padding:14px 18px;margin:0 0 20px;font-size:13px;line-height:1.6;color:#3D3A36;">
+      <p style="margin:0 0 6px;font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#B8860B;font-weight:700;">Delivery &amp; Rider Details</p>
+      ${fulfillment?.courierName ? `<p style="margin:0 0 2px;"><strong>Courier:</strong> ${escapeHtml(fulfillment.courierName)}</p>` : ''}
+      ${fulfillment?.courierPhone ? `<p style="margin:0 0 2px;"><strong>Rider Phone:</strong> ${escapeHtml(fulfillment.courierPhone)}</p>` : ''}
+      ${fulfillment?.trackingNumber ? `<p style="margin:0;"><strong>Tracking Ref:</strong> <span style="font-family:monospace;">${escapeHtml(fulfillment.trackingNumber)}</span></p>` : ''}
+    </div>`
+    : '';
+
+  const fulfillmentTextLines = hasFulfillment
+    ? [
+        'Delivery & Rider Details:',
+        ...(fulfillment?.courierName ? [`Courier: ${fulfillment.courierName}`] : []),
+        ...(fulfillment?.courierPhone ? [`Rider Phone: ${fulfillment.courierPhone}`] : []),
+        ...(fulfillment?.trackingNumber ? [`Tracking Ref: ${fulfillment.trackingNumber}`] : []),
+        '',
+      ]
+    : [];
+
   const bodyHtml = `
     <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#3D3A36;">
       Hi ${escapeHtml(name)}, ${escapeHtml(copy.body)}
@@ -531,6 +555,7 @@ export async function sendOrderStatusEmail(
       <p style="margin:0 0 4px;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#736D65;">Order ${escapeHtml(orderRef)}</p>
       <p style="margin:0;font-size:16px;font-weight:700;color:#B8860B;">Status: ${escapeHtml(copy.label)}</p>
     </div>
+    ${fulfillmentHtml}
     ${renderOrderItemsTable(order.items)}
     <p style="margin:24px 0 0;text-align:center;">
       <a href="${escapeHtml(trackUrl)}" style="display:inline-block;background-color:#B8860B;color:#FFFFFF;font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:14px 28px;border-radius:999px;">
@@ -544,6 +569,7 @@ export async function sendOrderStatusEmail(
     `Order ${orderRef} — Status: ${copy.label}`,
     copy.body,
     '',
+    ...fulfillmentTextLines,
     plainOrderItemsList(order.items),
     '',
     `View your order: ${trackUrl}`,
