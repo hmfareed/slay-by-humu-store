@@ -19,6 +19,7 @@ interface OrderItem {
 
 interface Order {
   _id: string;
+  orderNumber?: string;
   items: OrderItem[];
   subtotal?: number;
   deliveryFee?: number;
@@ -26,6 +27,7 @@ interface Order {
   status: string;
   paymentStatus?: string;
   shippingAddress: { address: string; city: string; region?: string; country: string; postalCode?: string };
+  fulfillment?: { courierName?: string; courierPhone?: string; trackingNumber?: string };
   createdAt: string;
 }
 
@@ -305,8 +307,10 @@ export default function OrdersPage() {
                     <div className="border-t border-brand-text/5 px-5 py-5">
                       {/* Order ref */}
                       <div className="flex justify-between items-center mb-5">
-                        <span className="text-[10px] font-sans uppercase tracking-widest text-brand-muted">Order Ref</span>
-                        <span className="font-mono text-xs text-brand-text">{order._id.slice(-8).toUpperCase()}</span>
+                        <span className="text-[10px] font-sans uppercase tracking-widest text-brand-muted">Order Number</span>
+                        <span className="font-mono text-xs font-semibold text-brand-text">
+                          {order.orderNumber || `#${order._id.slice(-8).toUpperCase()}`}
+                        </span>
                       </div>
 
                       {/* Progress Timeline */}
@@ -380,6 +384,32 @@ export default function OrdersPage() {
                         <span className="font-semibold text-brand-text">Ship to:</span>{' '}
                         {[order.shippingAddress.address, order.shippingAddress.city, order.shippingAddress.region, order.shippingAddress.country].filter(Boolean).join(', ')}
                       </div>
+
+                      {/* Courier & Tracking Details (when entered by admin) */}
+                      {order.fulfillment &&
+                        (order.fulfillment.courierName || order.fulfillment.courierPhone || order.fulfillment.trackingNumber) && (
+                          <div className="bg-brand-bg border border-brand-text/10 rounded-xl p-3.5 text-xs font-sans space-y-1 mb-4">
+                            <p className="font-semibold text-brand-accent uppercase tracking-widest text-[10px] flex items-center gap-1.5">
+                              <Truck className="w-3.5 h-3.5" /> Dispatch &amp; Rider Details
+                            </p>
+                            {order.fulfillment.courierName && (
+                              <p className="text-brand-text font-medium">Courier: {order.fulfillment.courierName}</p>
+                            )}
+                            {order.fulfillment.courierPhone && (
+                              <p className="text-brand-muted">
+                                Rider Phone:{' '}
+                                <a href={`tel:${order.fulfillment.courierPhone.replace(/\s+/g, '')}`} className="font-mono text-brand-text underline hover:text-brand-accent">
+                                  {order.fulfillment.courierPhone}
+                                </a>
+                              </p>
+                            )}
+                            {order.fulfillment.trackingNumber && (
+                              <p className="text-brand-muted">
+                                Tracking Ref: <span className="font-mono font-semibold text-brand-text">{order.fulfillment.trackingNumber}</span>
+                              </p>
+                            )}
+                          </div>
+                        )}
 
                       {isPayable && (
                         <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
