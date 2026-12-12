@@ -7,7 +7,7 @@ import { evaluateCoupon, releaseCouponUsage, reserveCouponUsage } from '@/src/se
 import { generateAccessToken, generateOrderNumber, hashToken } from '@/src/server/orderAccess';
 import { orderSnapshot, resolveCheckout, saveCheckoutToProfile, type ProfileSaveResult } from '@/src/server/checkout';
 import { firstError } from '@/src/lib/checkout';
-import { findRegionRate, DEFAULT_CLOSED_MESSAGE } from '@/src/lib/storeSettings';
+import { computeDeliveryFee, findRegionRate, DEFAULT_CLOSED_MESSAGE } from '@/src/lib/storeSettings';
 import { getStoreSettings } from '@/src/server/storeSettings';
 import { notifyAdmins } from '@/src/server/notifications';
 import { recordError } from '@/src/server/errorLog';
@@ -70,7 +70,7 @@ export const POST = handler(async (req) => {
     if (requested.length === 0) return fail(400, 'No valid products in cart');
 
     const { orderItems, totalAmount: subtotal } = await buildOrderItems(requested);
-    const deliveryFee = parseFloat((Number(regionRate.fee) || 0).toFixed(2));
+    const deliveryFee = computeDeliveryFee(regionRate.fee, subtotal, storeSettings.freeDeliveryThreshold);
 
     // Optional promo code: validated strictly on the server against DB prices and atomically reserved
     let discountAmount = 0;

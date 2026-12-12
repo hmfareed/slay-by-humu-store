@@ -38,6 +38,7 @@ const ALLOWED_FIELDS = new Set([
   'contactPhone',
   'deliveryRegions',
   'estimatedDeliveryTime',
+  'freeDeliveryThreshold',
   'storeOpen',
   'closedMessage',
   'announcement',
@@ -76,6 +77,7 @@ export function toPublicStoreSettings(settings: StoreSettingsData): PublicStoreS
     contactPhone: settings.contactPhone,
     deliveryRegions: settings.deliveryRegions.map((r) => ({ region: r.region, fee: r.fee })),
     estimatedDeliveryTime: settings.estimatedDeliveryTime,
+    freeDeliveryThreshold: settings.freeDeliveryThreshold,
     storeOpen: settings.storeOpen,
     closedMessage: settings.closedMessage,
     announcement: { ...settings.announcement },
@@ -154,6 +156,12 @@ function normalizeRawSettings(raw: Record<string, any> | null | undefined): Stor
     typeof raw.estimatedDeliveryTime === 'string' && raw.estimatedDeliveryTime.trim()
       ? raw.estimatedDeliveryTime.trim()
       : '3-5 business days';
+  const freeDeliveryThreshold =
+    typeof raw.freeDeliveryThreshold === 'number' &&
+    Number.isFinite(raw.freeDeliveryThreshold) &&
+    raw.freeDeliveryThreshold > 0
+      ? Math.round(raw.freeDeliveryThreshold * 100) / 100
+      : 0;
   const storeOpen = typeof raw.storeOpen === 'boolean' ? raw.storeOpen : true;
   const closedMessage =
     typeof raw.closedMessage === 'string' && raw.closedMessage.trim()
@@ -188,6 +196,7 @@ function normalizeRawSettings(raw: Record<string, any> | null | undefined): Stor
     contactPhone,
     deliveryRegions,
     estimatedDeliveryTime,
+    freeDeliveryThreshold,
     storeOpen,
     closedMessage,
     announcement,
@@ -278,6 +287,7 @@ export type StoreSettingsPatch = {
   contactPhone?: string;
   deliveryRegions?: DeliveryRegionRate[];
   estimatedDeliveryTime?: string;
+  freeDeliveryThreshold?: number;
   storeOpen?: boolean;
   closedMessage?: string;
   announcement?: Partial<StoreAnnouncementConfig>;
@@ -394,6 +404,19 @@ export function validateStoreSettingsPatch(body: unknown): StoreSettingsPatch {
       throw new HttpError(400, 'Estimated delivery time must be 120 characters or fewer');
     }
     patch.estimatedDeliveryTime = trimmed;
+  }
+
+  if ('freeDeliveryThreshold' in body) {
+    if (typeof body.freeDeliveryThreshold !== 'number' || !Number.isFinite(body.freeDeliveryThreshold)) {
+      throw new HttpError(400, 'Free delivery threshold must be a valid number');
+    }
+    if (body.freeDeliveryThreshold < 0) {
+      throw new HttpError(400, 'Free delivery threshold cannot be negative');
+    }
+    if (body.freeDeliveryThreshold > 1_000_000) {
+      throw new HttpError(400, 'Free delivery threshold exceeds the maximum allowed amount');
+    }
+    patch.freeDeliveryThreshold = Math.round(body.freeDeliveryThreshold * 100) / 100;
   }
 
   if ('storeOpen' in body) {
@@ -516,6 +539,13 @@ function diffSettings(before: StoreSettingsData, patch: StoreSettingsPatch): ISe
       field: 'estimatedDeliveryTime',
       from: before.estimatedDeliveryTime,
       to: patch.estimatedDeliveryTime,
+    });
+  }
+  if (patch.freeDeliveryThreshold !== undefined && patch.freeDeliveryThreshold !== before.freeDeliveryThreshold) {
+    changes.push({
+      field: 'freeDeliveryThreshold',
+      from: before.freeDeliveryThreshold,
+      to: patch.freeDeliveryThreshold,
     });
   }
   if (patch.storeOpen !== undefined && patch.storeOpen !== before.storeOpen) {
@@ -641,6 +671,7 @@ export async function updateStoreSettings(
     contactPhone: patch.contactPhone ?? before.contactPhone,
     deliveryRegions: patch.deliveryRegions ?? before.deliveryRegions,
     estimatedDeliveryTime: patch.estimatedDeliveryTime ?? before.estimatedDeliveryTime,
+    freeDeliveryThreshold: patch.freeDeliveryThreshold ?? before.freeDeliveryThreshold,
     storeOpen: patch.storeOpen ?? before.storeOpen,
     closedMessage: patch.closedMessage ?? before.closedMessage,
     announcement: nextAnnouncement,

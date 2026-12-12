@@ -30,6 +30,7 @@ export interface IStoreSettings {
   // before they are updated, which getStoreSettings() normalizes safely.
   deliveryRegions: DeliveryRegionRate[];
   estimatedDeliveryTime: string;
+  freeDeliveryThreshold: number;
   storeOpen: boolean;
   closedMessage: string;
   announcement: StoreAnnouncementConfig;
@@ -77,6 +78,7 @@ const storeSettingsSchema = new Schema<IStoreSettings>(
       default: () => DEFAULT_DELIVERY_REGIONS.map((r) => ({ ...r })),
     },
     estimatedDeliveryTime: { type: String, default: '3-5 business days', trim: true },
+    freeDeliveryThreshold: { type: Number, default: 0, min: 0 },
 
     // Store open/closed switch
     storeOpen: { type: Boolean, default: true },

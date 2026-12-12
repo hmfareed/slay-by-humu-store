@@ -24,6 +24,7 @@ export type PublicStoreSettings = {
   contactPhone: string;
   deliveryRegions: DeliveryRegionRate[];
   estimatedDeliveryTime: string;
+  freeDeliveryThreshold: number;
   storeOpen: boolean;
   closedMessage: string;
   announcement: StoreAnnouncementConfig;
@@ -96,6 +97,7 @@ export const DEFAULT_PUBLIC_STORE_SETTINGS: PublicStoreSettings = {
   contactPhone: STORE_WHATSAPP,
   deliveryRegions: DEFAULT_DELIVERY_REGIONS,
   estimatedDeliveryTime: '3-5 business days',
+  freeDeliveryThreshold: 0,
   storeOpen: true,
   closedMessage: DEFAULT_CLOSED_MESSAGE,
   announcement: { ...DEFAULT_ANNOUNCEMENT },
@@ -131,4 +133,29 @@ export function formatDeliveryFeeSummary(deliveryRegions: readonly DeliveryRegio
   if (min === max) return `₵${min.toFixed(2)}`;
   if (min === 0) return `Free – ₵${max.toFixed(2)}`;
   return `₵${min.toFixed(2)} – ₵${max.toFixed(2)}`;
+}
+
+// Computes the effective delivery fee for a region, waiving it when subtotal meets freeDeliveryThreshold.
+export function computeDeliveryFee(
+  regionFee: number | undefined | null,
+  subtotal: number,
+  freeDeliveryThreshold?: number | null,
+): number {
+  const threshold = Number(freeDeliveryThreshold) || 0;
+  const safeSubtotal = Math.max(0, Number(subtotal) || 0);
+  if (threshold > 0 && safeSubtotal >= threshold) return 0;
+  const safeFee = Math.max(0, Number(regionFee) || 0);
+  return Math.round(safeFee * 100) / 100;
+}
+
+export function getFreeDeliveryProgress(subtotal: number, freeDeliveryThreshold?: number | null) {
+  const threshold = Math.max(0, Number(freeDeliveryThreshold) || 0);
+  const safeSubtotal = Math.max(0, Number(subtotal) || 0);
+  if (threshold <= 0) {
+    return { enabled: false, threshold: 0, remaining: 0, percent: 0, unlocked: false };
+  }
+  const remaining = Math.max(0, Math.round((threshold - safeSubtotal) * 100) / 100);
+  const unlocked = remaining === 0;
+  const percent = unlocked ? 100 : Math.min(99, Math.max(0, Math.round((safeSubtotal / threshold) * 100)));
+  return { enabled: true, threshold, remaining, percent, unlocked };
 }
