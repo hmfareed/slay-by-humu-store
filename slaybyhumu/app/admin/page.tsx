@@ -13,9 +13,12 @@ import {
   AlertTriangle,
   RefreshCw,
   ChevronRight,
+  TrendingUp,
+  MapPin,
 } from 'lucide-react';
 import { API_URL } from '@/src/lib/api';
 import { hasSession, setCachedUser } from '@/src/lib/session';
+import ProductThumbnail from '@/components/admin/ProductThumbnail';
 
 // Lazy load charting libraries to prevent layout blocking and improve speed
 const RevenueChart = dynamic(() => import('@/components/admin/RevenueChart'), {
@@ -46,8 +49,28 @@ interface SalesPoint {
   orders: number;
 }
 
+interface TopProductInsight {
+  productId: string;
+  name: string;
+  category?: string;
+  image?: string;
+  stock: number | null;
+  isSoldOut?: boolean;
+  unitsSold: number;
+  revenue: number;
+  orderCount: number;
+}
+
+interface TopRegionInsight {
+  region: string;
+  orders: number;
+  revenue: number;
+}
+
 interface DashboardStats {
   totalRevenue: number;
+  paidOrders?: number;
+  averageOrderValue?: number;
   totalOrders: number;
   totalCustomers: number;
   totalProducts: number;
@@ -55,6 +78,8 @@ interface DashboardStats {
   stockShortfallCount?: number;
   recentActivity: RecentOrder[];
   salesTrend: SalesPoint[];
+  topProducts?: TopProductInsight[];
+  topRegions?: TopRegionInsight[];
 }
 
 const TIME_RANGES = [
@@ -402,6 +427,164 @@ export default function AdminDashboard() {
               </div>
             )}
           </div>
+        </div>
+      </div>
+
+      {/* Sales Insights: Best-Selling Pieces & Top Delivery Regions */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Top Selling Products */}
+        <div className="bg-white dark:bg-[#121212] border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-6 shadow-sm flex flex-col">
+          <div className="flex items-start justify-between gap-3 mb-5">
+            <div className="flex items-start gap-2.5">
+              <div className="p-2 rounded-xl bg-[#C5A059]/10 text-[#C5A059] shrink-0">
+                <TrendingUp size={16} />
+              </div>
+              <div>
+                <h3 className="font-serif text-lg font-semibold text-zinc-900 dark:text-white">
+                  Top Selling Pieces
+                </h3>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Confirmed paid sales · {activeRange.short}
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/admin/products"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#C5A059] hover:text-[#b08d4b] uppercase tracking-wider shrink-0"
+            >
+              Catalog <ChevronRight size={14} />
+            </Link>
+          </div>
+
+          {stats?.topProducts && stats.topProducts.length > 0 ? (
+            <div className="space-y-3.5">
+              {stats.topProducts.map((item, idx) => {
+                const maxRev = Math.max(1, stats.topProducts?.[0]?.revenue || 1);
+                const widthPct = Math.max(8, Math.round((item.revenue / maxRev) * 100));
+                const isOut = Boolean(item.isSoldOut || (item.stock !== null && item.stock <= 0));
+                const isLow = !isOut && item.stock !== null && item.stock <= 3;
+
+                return (
+                  <Link
+                    key={item.productId}
+                    href={`/admin/products?search=${encodeURIComponent(item.name)}`}
+                    className="group block rounded-xl p-2.5 -mx-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-900/60 transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-5 text-xs font-mono font-bold text-zinc-400 text-center shrink-0">
+                          #{idx + 1}
+                        </span>
+                        <ProductThumbnail src={item.image} name={item.name} size="sm" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-sm font-semibold text-zinc-900 dark:text-white group-hover:text-[#C5A059] transition-colors truncate">
+                              {item.name}
+                            </p>
+                            {isOut && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] font-bold uppercase shrink-0">
+                                Sold Out
+                              </span>
+                            )}
+                            {isLow && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 text-[10px] font-bold shrink-0">
+                                {item.stock} left
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-zinc-500 mt-0.5 tabular-nums">
+                            {item.unitsSold} {item.unitsSold === 1 ? 'unit' : 'units'} sold
+                            {item.category ? ` · ${item.category}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <p className="font-mono text-sm font-semibold text-zinc-900 dark:text-white tabular-nums shrink-0">
+                        ₵{Number(item.revenue || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </p>
+                    </div>
+                    <div className="mt-2 ml-8 h-1 rounded-full bg-zinc-100 dark:bg-zinc-800/80 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#C5A059]/80"
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex-1 flex items-center justify-center py-10 text-center text-sm text-zinc-500">
+              No paid product sales in this period yet.
+            </div>
+          )}
+        </div>
+
+        {/* Top Delivery Regions */}
+        <div className="bg-white dark:bg-[#121212] border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-6 shadow-sm flex flex-col">
+          <div className="flex items-start justify-between gap-3 mb-5">
+            <div className="flex items-start gap-2.5">
+              <div className="p-2 rounded-xl bg-[#C5A059]/10 text-[#C5A059] shrink-0">
+                <MapPin size={16} />
+              </div>
+              <div>
+                <h3 className="font-serif text-lg font-semibold text-zinc-900 dark:text-white">
+                  Top Regions
+                </h3>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Where paid orders ship · {activeRange.short}
+                </p>
+              </div>
+            </div>
+            {(stats?.averageOrderValue ?? 0) > 0 && (
+              <div className="text-right shrink-0">
+                <p className="text-[10px] uppercase tracking-wider font-semibold text-zinc-400">
+                  Avg Order
+                </p>
+                <p className="font-mono text-xs font-bold text-[#C5A059] tabular-nums">
+                  ₵{Number(stats?.averageOrderValue || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {stats?.topRegions && stats.topRegions.length > 0 ? (
+            <div className="space-y-4">
+              {stats.topRegions.map((row) => {
+                const totalRev = Math.max(1, stats.totalRevenue || 1);
+                const sharePct = Math.min(100, Math.round((row.revenue / totalRev) * 100));
+                const maxRegionRev = Math.max(1, stats.topRegions?.[0]?.revenue || 1);
+                const barPct = Math.max(8, Math.round((row.revenue / maxRegionRev) * 100));
+
+                return (
+                  <div key={row.region} className="space-y-1.5">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="text-sm font-semibold text-zinc-900 dark:text-white">
+                          {row.region}
+                        </span>
+                        <span className="text-xs text-zinc-500 ml-2 tabular-nums">
+                          {row.orders} {row.orders === 1 ? 'order' : 'orders'} · {sharePct}%
+                        </span>
+                      </div>
+                      <span className="font-mono text-sm font-semibold text-zinc-900 dark:text-white tabular-nums shrink-0">
+                        ₵{Number(row.revenue || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800/80 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#C5A059]"
+                        style={{ width: `${barPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex-1 flex items-center justify-center py-10 text-center text-sm text-zinc-500">
+              No paid regional orders in this period yet.
+            </div>
+          )}
         </div>
       </div>
 

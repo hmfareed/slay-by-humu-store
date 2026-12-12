@@ -35,6 +35,8 @@ export const GET = handler(async (req) => {
       revenueResult,
       recentActivity,
       salesTrendAgg,
+      topProductsAgg,
+      topRegionsAgg,
     ] = await Promise.all([
       Order.countDocuments({ createdAt: { $gte: startDate } }),
       User.countDocuments({ role: 'user', createdAt: { $gte: startDate } }),
@@ -45,7 +47,7 @@ export const GET = handler(async (req) => {
       // Revenue counts only paid, non-cancelled orders (see revenue.ts)
       Order.aggregate([
         { $match: { createdAt: { $gte: startDate }, ...REVENUE_MATCH } },
-        { $group: { _id: null, totalRevenue: { $sum: '$totalAmount' } } },
+        { $group: { _id: null, totalRevenue: { $sum: '$totalAmount' }, paidOrders: { $sum: 1 } } },
       ]),
 
       // Only the latest 5 orders in the selected period
@@ -70,12 +72,84 @@ export const GET = handler(async (req) => {
         { $limit: range === '1d' || range === '1w' ? 14 : range === '2w' || range === '1m' ? 30 : 12 },
         { $sort: { _id: 1 } },
       ]),
+
+      // Top 5 best-selling products by confirmed paid revenue in the selected range
+      Order.aggregate([
+        { $match: { createdAt: { $gte: startDate }, ...REVENUE_MATCH } },
+        { $unwind: '$items' },
+        {
+          $group: {
+            _id: '$items.product',
+            unitsSold: { $sum: '$items.quantity' },
+            revenue: { $sum: { $multiply: ['$items.price', '$items.quantity'] } },
+            orderCount: { $sum: 1 },
+          },
+        },
+        { $sort: { revenue: -1, unitsSold: -1 } },
+        { $limit: 5 },
+        {
+          $lookup: {
+            from: 'products',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'productDoc',
+          },
+        },
+        { $unwind: { path: '$productDoc', preserveNullAndEmptyArrays: true } },
+        {
+          $project: {
+            _id: 0,
+            productId: { $toString: '$_id' },
+            name: { $ifNull: ['$productDoc.name', 'Deleted Product'] },
+            category: { $ifNull: ['$productDoc.category', ''] },
+            image: { $arrayElemAt: [{ $ifNull: ['$productDoc.images', []] }, 0] },
+            stock: { $ifNull: ['$productDoc.stock', null] },
+            isSoldOut: { $ifNull: ['$productDoc.isSoldOut', false] },
+            unitsSold: 1,
+            revenue: { $round: ['$revenue', 2] },
+            orderCount: 1,
+          },
+        },
+      ]),
+
+      // Top 6 delivery regions by confirmed paid revenue in the selected range
+      Order.aggregate([
+        { $match: { createdAt: { $gte: startDate }, ...REVENUE_MATCH } },
+        {
+          $group: {
+            _id: {
+              $let: {
+                vars: { raw: { $trim: { input: { $ifNull: ['$shippingAddress.region', ''] } } } },
+                in: { $cond: [{ $gt: [{ $strLenCP: '$$raw' }, 0] }, '$$raw', 'Unspecified'] },
+              },
+            },
+            orders: { $sum: 1 },
+            revenue: { $sum: '$totalAmount' },
+          },
+        },
+        { $sort: { revenue: -1, orders: -1 } },
+        { $limit: 6 },
+        {
+          $project: {
+            _id: 0,
+            region: '$_id',
+            orders: 1,
+            revenue: { $round: ['$revenue', 2] },
+          },
+        },
+      ]),
     ]);
+
+    const totalRevenue = Math.round((revenueResult[0]?.totalRevenue || 0) * 100) / 100;
+    const paidOrders = revenueResult[0]?.paidOrders || 0;
+    const averageOrderValue = paidOrders > 0 ? Math.round((totalRevenue / paidOrders) * 100) / 100 : 0;
 
     return json({
       success: true,
       data: {
-        totalRevenue: revenueResult[0]?.totalRevenue || 0,
+        totalRevenue,
+        paidOrders,
+        averageOrderValue,
         totalOrders,
         totalCustomers,
         totalProducts,
@@ -83,6 +157,8 @@ export const GET = handler(async (req) => {
         stockShortfallCount,
         recentActivity,
         salesTrend: salesTrendAgg.map((item) => ({ name: item._id, revenue: item.revenue, orders: item.orders })),
+        topProducts: topProductsAgg,
+        topRegions: topRegionsAgg,
       },
     });
   } catch (error) {
