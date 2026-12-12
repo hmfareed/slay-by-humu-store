@@ -13,6 +13,8 @@ export default function TrackOrderByTokenPage() {
   const { token } = useParams<{ token: string }>();
   const [order, setOrder] = useState<TrackedOrder | null>(null);
   const [error, setError] = useState('');
+  const [retryingPayment, setRetryingPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
 
   useEffect(() => {
     if (!token) return;
@@ -31,6 +33,29 @@ export default function TrackOrderByTokenPage() {
 
   // Offer "save to account" only if this device holds the order (it created it)
   const canClaim = order ? getGuestOrders().some((o) => o.orderId === order._id) : false;
+
+  const handleRetryPayment = async () => {
+    if (!order || !token) return;
+    setRetryingPayment(true);
+    setPaymentError('');
+    try {
+      const res = await fetch(`${API_URL}/payments/initialize`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: order._id, guestToken: token }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.authorization_url) {
+        window.location.assign(data.authorization_url);
+        return;
+      }
+      setPaymentError(data.message || 'Could not start payment. Please try again.');
+    } catch {
+      setPaymentError('Network error while starting payment. Please try again.');
+    } finally {
+      setRetryingPayment(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-brand-bg px-4 py-20 md:py-28">
@@ -60,6 +85,9 @@ export default function TrackOrderByTokenPage() {
           <OrderTrackingView
             order={order}
             claimHref={canClaim ? `/login?claim=${order._id}&redirect=/account/orders` : undefined}
+            onRetryPayment={!order.isClaimed ? () => void handleRetryPayment() : undefined}
+            retryingPayment={retryingPayment}
+            paymentError={paymentError}
           />
         )}
       </div>

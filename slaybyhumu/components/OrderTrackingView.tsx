@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { CreditCard, Loader2 } from 'lucide-react';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 
 export type TrackedOrder = {
@@ -23,9 +24,22 @@ const STEPS = ['pending', 'processing', 'shipped', 'delivered'];
 
 const formatGHS = (n: number) => `₵${Number(n || 0).toFixed(2)}`;
 
-export default function OrderTrackingView({ order, claimHref }: { order: TrackedOrder; claimHref?: string }) {
+export default function OrderTrackingView({
+  order,
+  claimHref,
+  onRetryPayment,
+  retryingPayment = false,
+  paymentError,
+}: {
+  order: TrackedOrder;
+  claimHref?: string;
+  onRetryPayment?: () => void;
+  retryingPayment?: boolean;
+  paymentError?: string;
+}) {
   const cancelled = order.status === 'cancelled';
   const currentStep = Math.max(0, STEPS.indexOf(order.status === 'picked_up' ? 'delivered' : order.status));
+  const showPayNow = Boolean(onRetryPayment && order.paymentStatus === 'unpaid' && !cancelled);
 
   return (
     <div className="bg-brand-panel border border-brand-text/5 rounded-3xl p-8 md:p-12 shadow-soft font-sans">
@@ -49,6 +63,34 @@ export default function OrderTrackingView({ order, claimHref }: { order: Tracked
           {order.paymentStatus}
         </span>
       </div>
+
+      {showPayNow && (
+        <div className="mb-8 p-5 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="text-sm">
+            <p className="font-semibold text-amber-700 dark:text-amber-400">Payment not completed yet</p>
+            <p className="text-xs text-brand-muted mt-1">
+              Complete your Paystack payment to confirm your order and reserve your pieces.
+            </p>
+            {paymentError && <p className="text-xs text-rose-600 mt-1.5">{paymentError}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onRetryPayment}
+            disabled={retryingPayment}
+            className="btn-gold px-6 py-3 text-xs inline-flex items-center justify-center gap-2 shrink-0 disabled:opacity-60"
+          >
+            {retryingPayment ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" /> Redirecting...
+              </>
+            ) : (
+              <>
+                <CreditCard className="w-4 h-4" /> Complete Payment
+              </>
+            )}
+          </button>
+        </div>
+      )}
 
       {cancelled ? (
         <p className="mb-10 p-4 rounded-2xl bg-rose-500/10 text-rose-600 text-sm">This order was cancelled.</p>

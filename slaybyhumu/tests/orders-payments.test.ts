@@ -455,6 +455,27 @@ describe('payments', () => {
 
     const again = await call(initialize.POST, 'POST', '/api/payments/initialize', { token: owner.token, body: { orderId } });
     expect(again.status).toBe(400);
+
+    // Refunded orders cannot be initialized for payment either
+    await Order.updateOne({ _id: orderId }, { paymentStatus: 'refunded' });
+    const refundedInit = await call(initialize.POST, 'POST', '/api/payments/initialize', { token: owner.token, body: { orderId } });
+    expect(refundedInit.status).toBe(400);
+  });
+
+  it('allows retrying payment initialization on an existing unpaid order', async () => {
+    const placed = await placeGuestOrder([{ product: bob, quantity: 1 }]);
+    const orderId = placed.data.order._id;
+    const guestToken = placed.data.guestToken;
+
+    stubPaystack({ authorization_url: 'https://checkout.paystack.com/1', access_code: 'ac1', reference: 'ref-try-1' });
+    const first = await call(initialize.POST, 'POST', '/api/payments/initialize', { body: { orderId, guestToken } });
+    expect(first.status).toBe(200);
+    expect(first.data.reference).toBe('ref-try-1');
+
+    stubPaystack({ authorization_url: 'https://checkout.paystack.com/2', access_code: 'ac2', reference: 'ref-try-2' });
+    const second = await call(initialize.POST, 'POST', '/api/payments/initialize', { body: { orderId, guestToken } });
+    expect(second.status).toBe(200);
+    expect(second.data.reference).toBe('ref-try-2');
   });
 
   it('does not revive a cancelled order when its payment arrives', async () => {
