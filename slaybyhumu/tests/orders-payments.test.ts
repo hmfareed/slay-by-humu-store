@@ -11,6 +11,7 @@ import * as orderStatus from '@/app/api/orders/[id]/status/route';
 import * as orderCancel from '@/app/api/orders/[id]/cancel/route';
 import * as orderFulfillment from '@/app/api/orders/[id]/fulfillment/route';
 import * as orderRefund from '@/app/api/orders/[id]/refund/route';
+import * as cancelStale from '@/app/api/admin/orders/cancel-stale/route';
 import * as claim from '@/app/api/orders/claim/route';
 import * as track from '@/app/api/orders/track/route';
 import * as trackByToken from '@/app/api/orders/track/[token]/route';
@@ -398,6 +399,35 @@ describe('viewing and managing orders', () => {
 
     // Second refund attempt is rejected
     expect((await call(orderRefund.POST, 'POST', 'x', { token: admin.token, params: { id } })).status).toBe(400);
+  });
+
+  it('cancels only stale unpaid pending orders and leaves recent or paid orders untouched', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const customer = await createUser();
+    const staleUnpaid = (await placeGuestOrder([{ product: bob, quantity: 1 }])).data.order._id;
+    const recentUnpaid = (await placeGuestOrder([{ product: bob, quantity: 1 }])).data.order._id;
+    const stalePaid = (await placeGuestOrder([{ product: bob, quantity: 1 }])).data.order._id;
+
+    const threeDaysAgo = new Date(Date.now() - 72 * 60 * 60 * 1000);
+    await Order.collection.updateOne({ _id: (await Order.findById(staleUnpaid))!._id }, { $set: { createdAt: threeDaysAgo } });
+    await Order.collection.updateOne(
+      { _id: (await Order.findById(stalePaid))!._id },
+      { $set: { createdAt: threeDaysAgo, paymentStatus: 'paid' } },
+    );
+
+    expect((await call(cancelStale.POST, 'POST', '/api/admin/orders/cancel-stale', { token: customer.token })).status).toBe(403);
+    expect((await call(cancelStale.POST, 'POST', '/api/admin/orders/cancel-stale', { token: admin.token, body: { olderThanHours: 0 } })).status).toBe(400);
+
+    const res = await call(cancelStale.POST, 'POST', '/api/admin/orders/cancel-stale', {
+      token: admin.token,
+      body: { olderThanHours: 48 },
+    });
+    expect(res.status).toBe(200);
+    expect(res.data.cancelledCount).toBeGreaterThanOrEqual(1);
+
+    expect((await Order.findById(staleUnpaid))?.status).toBe('cancelled');
+    expect((await Order.findById(recentUnpaid))?.status).toBe('pending');
+    expect((await Order.findById(stalePaid))?.status).toBe('pending');
   });
 });
 
