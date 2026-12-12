@@ -1,7 +1,9 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
-import { Mail, Phone } from 'lucide-react';
+import { Mail, Phone, CheckCircle2, Loader2 } from 'lucide-react';
+import { API_URL } from '@/src/lib/api';
 import { useStoreSettings } from '@/src/context/StoreSettingsContext';
 import { formatPhoneDisplay, phoneHref } from '@/src/lib/contact';
 import { SITE_NAME } from '@/src/lib/site';
@@ -11,6 +13,40 @@ export default function Footer() {
   const { settings } = useStoreSettings();
   const brand = settings.storeName || SITE_NAME;
   const displayPhone = formatPhoneDisplay(settings.contactPhone);
+
+  const [email, setEmail] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [successMsg, setSuccessMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const handleSubscribe = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = email.trim();
+    if (!trimmed) {
+      setErrorMsg('Please enter your email address.');
+      return;
+    }
+    setSubmitting(true);
+    setErrorMsg('');
+    try {
+      const res = await fetch(`${API_URL}/newsletter`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: trimmed, source: 'footer' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(data.message || 'Could not subscribe right now. Please try again.');
+        return;
+      }
+      setSuccessMsg(data.message || "Welcome to the VIP list!");
+      setEmail('');
+    } catch {
+      setErrorMsg('Network error. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <footer className="bg-brand-bg text-brand-muted py-16 md:py-24 font-sans border-t border-brand-text/5 mt-auto">
@@ -23,16 +59,45 @@ export default function Footer() {
             <p className="text-brand-text font-serif text-2xl leading-snug mb-6 max-w-sm">
               Join our community of hair lovers and beauty enthusiasts
             </p>
-            <div className="w-full flex">
-              <input 
-                type="email" 
-                placeholder="Your email address" 
-                className="bg-transparent border border-brand-text/20 text-brand-text text-sm px-4 py-3 w-full focus:outline-none focus:border-brand-accent transition-colors placeholder:text-brand-muted"
-              />
-              <button className="bg-brand-accent hover:bg-[var(--color-brand-accent-hover)] text-white text-[10px] font-bold tracking-widest uppercase px-6 py-3 transition-colors">
-                Subscribe
-              </button>
-            </div>
+            {successMsg ? (
+              <div
+                role="status"
+                className="w-full flex items-start gap-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-300"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{successMsg}</span>
+              </div>
+            ) : (
+              <form onSubmit={handleSubscribe} className="w-full space-y-2" noValidate>
+                <div className="w-full flex">
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (errorMsg) setErrorMsg('');
+                    }}
+                    placeholder="Your email address"
+                    aria-label="Email address for VIP newsletter"
+                    className="bg-transparent border border-brand-text/20 text-brand-text text-sm px-4 py-3 w-full focus:outline-none focus:border-brand-accent transition-colors placeholder:text-brand-muted"
+                  />
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="bg-brand-accent hover:bg-[var(--color-brand-accent-hover)] text-white text-[10px] font-bold tracking-widest uppercase px-6 py-3 transition-colors disabled:opacity-60 inline-flex items-center gap-1.5 shrink-0"
+                  >
+                    {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                    {submitting ? 'Joining' : 'Subscribe'}
+                  </button>
+                </div>
+                {errorMsg && (
+                  <p role="alert" className="text-xs text-rose-500 font-medium">
+                    {errorMsg}
+                  </p>
+                )}
+              </form>
+            )}
           </div>
 
           {/* Spacer */}

@@ -11,4 +11,5 @@ export * from './Notification';
 export * from './StoreSettings';
 export * from './ErrorEvent';
 export * from './RestockAlert';
+export * from './Subscriber';
 export * from './Coupon';

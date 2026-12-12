@@ -901,3 +901,52 @@ export async function sendBackInStockEmail(params: {
     replyTo: brand.contactEmail,
   });
 }
+
+// ── 9. VIP Newsletter Welcome ──────────────────────────────────────────────
+
+export async function sendNewsletterWelcomeEmail(params: { to: string }): Promise<SendEmailResult> {
+  if (!isResendConfigured()) {
+    return { sent: false, skipped: true, reason: 'RESEND_API_KEY is not configured' };
+  }
+  if (!isDeliverableEmail(params.to)) {
+    return { sent: false, skipped: true, reason: 'Recipient email is not deliverable' };
+  }
+
+  const brand = await loadBrand();
+  const base = getSiteBaseUrl();
+  const shopUrl = `${base}/products`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#3D3A36;">
+      Welcome to the ${escapeHtml(brand.storeName)} VIP community!
+    </p>
+    <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#55504A;">
+      You&apos;re now first in line for new luxury hair drops, exclusive promo codes, and restock announcements.
+    </p>
+    <p style="margin:0 0 12px;text-align:center;">
+      <a href="${escapeHtml(shopUrl)}" style="display:inline-block;background-color:#B8860B;color:#FFFFFF;font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:14px 28px;border-radius:999px;">
+        Explore the Collection
+      </a>
+    </p>`;
+
+  const text = [
+    `Welcome to the ${brand.storeName} VIP community!`,
+    '',
+    "You're now first in line for new luxury hair drops, exclusive promo codes, and restock announcements.",
+    '',
+    `Explore the collection: ${shopUrl}`,
+  ].join('\n');
+
+  return sendEmail({
+    to: params.to,
+    subject: `You're on the VIP list | ${brand.storeName}`,
+    html: renderLayout({
+      brand,
+      preheader: `Welcome to the ${brand.storeName} VIP community.`,
+      heading: "You're on the VIP List",
+      bodyHtml,
+    }),
+    text,
+    replyTo: brand.contactEmail,
+  });
+}
