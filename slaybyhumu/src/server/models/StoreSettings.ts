@@ -3,6 +3,7 @@ import {
   DEFAULT_CLOSED_MESSAGE,
   DEFAULT_DELIVERY_REGIONS,
   type DeliveryRegionRate,
+  type StoreAnalyticsConfig,
   type StoreAnnouncementConfig,
 } from '@/src/lib/storeSettings';
 import { SITE_NAME } from '@/src/lib/site';
@@ -34,6 +35,7 @@ export interface IStoreSettings {
   storeOpen: boolean;
   closedMessage: string;
   announcement: StoreAnnouncementConfig;
+  analytics: StoreAnalyticsConfig;
   notifications: { newOrder: boolean; statusUpdate: boolean };
   changeHistory: ISettingsChangeEntry[];
   createdAt?: Date;
@@ -89,6 +91,13 @@ const storeSettingsSchema = new Schema<IStoreSettings>(
       enabled: { type: Boolean, default: false },
       text: { type: String, default: '', trim: true },
       link: { type: String, default: '', trim: true },
+    },
+
+    // Marketing pixels & analytics IDs (validated strictly before saving or rendering)
+    analytics: {
+      metaPixelId: { type: String, default: '', trim: true },
+      tiktokPixelId: { type: String, default: '', trim: true },
+      gaMeasurementId: { type: String, default: '', trim: true },
     },
 
     // In-app notification toggles

@@ -10,17 +10,22 @@ import { STORE_WHATSAPP } from '@/src/lib/contact';
 import {
   ANNOUNCEMENT_MAX_LINK_LENGTH,
   ANNOUNCEMENT_MAX_TEXT_LENGTH,
+  DEFAULT_ANALYTICS,
   DEFAULT_ANNOUNCEMENT,
   DEFAULT_CLOSED_MESSAGE,
   DEFAULT_DELIVERY_REGIONS,
   DEFAULT_PUBLIC_STORE_SETTINGS,
   DEFAULT_STORE_SETTINGS,
   isValidAnnouncementLink,
+  isValidGaMeasurementId,
+  isValidMetaPixelId,
+  isValidTikTokPixelId,
   type AdminStoreSettingsResponse,
   type DeliveryRegionRate,
   type PaystackStatus,
   type PublicStoreSettings,
   type SettingsChangeEntry,
+  type StoreAnalyticsConfig,
   type StoreAnnouncementConfig,
   type StoreNotificationsConfig,
   type StoreSettingsData,
@@ -42,11 +47,13 @@ const ALLOWED_FIELDS = new Set([
   'storeOpen',
   'closedMessage',
   'announcement',
+  'analytics',
   'notifications',
 ]);
 
 const ALLOWED_NOTIFICATION_FIELDS = new Set(['newOrder', 'statusUpdate']);
 const ALLOWED_ANNOUNCEMENT_FIELDS = new Set(['enabled', 'text', 'link']);
+const ALLOWED_ANALYTICS_FIELDS = new Set(['metaPixelId', 'tiktokPixelId', 'gaMeasurementId']);
 const ALLOWED_REGION_FIELDS = new Set(['region', 'fee']);
 
 type MemoryCacheEntry = {
@@ -63,6 +70,7 @@ const cloneSettings = (data: StoreSettingsData): StoreSettingsData => ({
   ...data,
   deliveryRegions: data.deliveryRegions.map((r) => ({ ...r })),
   announcement: { ...data.announcement },
+  analytics: { ...data.analytics },
   notifications: { ...data.notifications },
   changeHistory: data.changeHistory.map((entry) => ({
     ...entry,
@@ -81,6 +89,7 @@ export function toPublicStoreSettings(settings: StoreSettingsData): PublicStoreS
     storeOpen: settings.storeOpen,
     closedMessage: settings.closedMessage,
     announcement: { ...settings.announcement },
+    analytics: { ...settings.analytics },
   };
 }
 
@@ -178,6 +187,17 @@ function normalizeRawSettings(raw: Record<string, any> | null | undefined): Stor
     link: isValidAnnouncementLink(rawAnnouncementLink) ? rawAnnouncementLink : '',
   };
 
+  const rawAnalytics =
+    raw.analytics && typeof raw.analytics === 'object' ? raw.analytics : DEFAULT_ANALYTICS;
+  const rawMeta = typeof rawAnalytics.metaPixelId === 'string' ? rawAnalytics.metaPixelId.trim() : '';
+  const rawTikTok = typeof rawAnalytics.tiktokPixelId === 'string' ? rawAnalytics.tiktokPixelId.trim().toUpperCase() : '';
+  const rawGa = typeof rawAnalytics.gaMeasurementId === 'string' ? rawAnalytics.gaMeasurementId.trim().toUpperCase() : '';
+  const analytics: StoreAnalyticsConfig = {
+    metaPixelId: isValidMetaPixelId(rawMeta) ? rawMeta : '',
+    tiktokPixelId: isValidTikTokPixelId(rawTikTok) ? rawTikTok : '',
+    gaMeasurementId: isValidGaMeasurementId(rawGa) ? rawGa : '',
+  };
+
   const notifications: StoreNotificationsConfig = {
     newOrder: typeof raw.notifications?.newOrder === 'boolean' ? raw.notifications.newOrder : true,
     statusUpdate: typeof raw.notifications?.statusUpdate === 'boolean' ? raw.notifications.statusUpdate : true,
@@ -200,6 +220,7 @@ function normalizeRawSettings(raw: Record<string, any> | null | undefined): Stor
     storeOpen,
     closedMessage,
     announcement,
+    analytics,
     notifications,
     changeHistory,
     ...(updatedAt ? { updatedAt } : {}),
@@ -269,6 +290,7 @@ export async function getPublicStoreSettings(): Promise<PublicStoreSettings> {
       ...DEFAULT_PUBLIC_STORE_SETTINGS,
       deliveryRegions: DEFAULT_PUBLIC_STORE_SETTINGS.deliveryRegions.map((r) => ({ ...r })),
       announcement: { ...DEFAULT_ANNOUNCEMENT },
+      analytics: { ...DEFAULT_ANALYTICS },
     };
   }
 }
@@ -291,6 +313,7 @@ export type StoreSettingsPatch = {
   storeOpen?: boolean;
   closedMessage?: string;
   announcement?: Partial<StoreAnnouncementConfig>;
+  analytics?: Partial<StoreAnalyticsConfig>;
   notifications?: Partial<StoreNotificationsConfig>;
 };
 
@@ -491,6 +514,52 @@ export function validateStoreSettingsPatch(body: unknown): StoreSettingsPatch {
     patch.announcement = annPatch;
   }
 
+  if ('analytics' in body) {
+    if (!isPlainObject(body.analytics)) {
+      throw new HttpError(400, 'Analytics settings must be an object');
+    }
+    const keys = Object.keys(body.analytics);
+    if (keys.length === 0) {
+      throw new HttpError(400, 'Provide at least one analytics setting');
+    }
+    const unknownKeys = keys.filter((k) => !ALLOWED_ANALYTICS_FIELDS.has(k));
+    if (unknownKeys.length > 0) {
+      throw new HttpError(400, `Unknown analytics setting(s): ${unknownKeys.join(', ')}`);
+    }
+    const analyticsPatch: Partial<StoreAnalyticsConfig> = {};
+    if ('metaPixelId' in body.analytics) {
+      if (typeof body.analytics.metaPixelId !== 'string') {
+        throw new HttpError(400, 'Meta Pixel ID must be a string');
+      }
+      const trimmed = body.analytics.metaPixelId.trim();
+      if (!isValidMetaPixelId(trimmed)) {
+        throw new HttpError(400, 'Meta Pixel ID must be 5–25 digits (e.g. 123456789012345)');
+      }
+      analyticsPatch.metaPixelId = trimmed;
+    }
+    if ('tiktokPixelId' in body.analytics) {
+      if (typeof body.analytics.tiktokPixelId !== 'string') {
+        throw new HttpError(400, 'TikTok Pixel ID must be a string');
+      }
+      const trimmed = body.analytics.tiktokPixelId.trim().toUpperCase();
+      if (!isValidTikTokPixelId(trimmed)) {
+        throw new HttpError(400, 'TikTok Pixel ID must be 10–32 letters and numbers');
+      }
+      analyticsPatch.tiktokPixelId = trimmed;
+    }
+    if ('gaMeasurementId' in body.analytics) {
+      if (typeof body.analytics.gaMeasurementId !== 'string') {
+        throw new HttpError(400, 'Google Analytics Measurement ID must be a string');
+      }
+      const trimmed = body.analytics.gaMeasurementId.trim().toUpperCase();
+      if (!isValidGaMeasurementId(trimmed)) {
+        throw new HttpError(400, 'Google Analytics ID must look like G-XXXXXXXXXX');
+      }
+      analyticsPatch.gaMeasurementId = trimmed;
+    }
+    patch.analytics = analyticsPatch;
+  }
+
   if ('notifications' in body) {
     if (!isPlainObject(body.notifications)) {
       throw new HttpError(400, 'Notifications must be an object');
@@ -597,6 +666,29 @@ function diffSettings(before: StoreSettingsData, patch: StoreSettingsPatch): ISe
       });
     }
   }
+  if (patch.analytics) {
+    if (patch.analytics.metaPixelId !== undefined && patch.analytics.metaPixelId !== before.analytics.metaPixelId) {
+      changes.push({
+        field: 'analytics.metaPixelId',
+        from: before.analytics.metaPixelId,
+        to: patch.analytics.metaPixelId,
+      });
+    }
+    if (patch.analytics.tiktokPixelId !== undefined && patch.analytics.tiktokPixelId !== before.analytics.tiktokPixelId) {
+      changes.push({
+        field: 'analytics.tiktokPixelId',
+        from: before.analytics.tiktokPixelId,
+        to: patch.analytics.tiktokPixelId,
+      });
+    }
+    if (patch.analytics.gaMeasurementId !== undefined && patch.analytics.gaMeasurementId !== before.analytics.gaMeasurementId) {
+      changes.push({
+        field: 'analytics.gaMeasurementId',
+        from: before.analytics.gaMeasurementId,
+        to: patch.analytics.gaMeasurementId,
+      });
+    }
+  }
   if (patch.notifications) {
     if (
       patch.notifications.newOrder !== undefined &&
@@ -644,6 +736,12 @@ export async function updateStoreSettings(
     throw new HttpError(400, 'Enter announcement text before enabling the storefront banner');
   }
 
+  const nextAnalytics: StoreAnalyticsConfig = {
+    metaPixelId: patch.analytics?.metaPixelId ?? before.analytics.metaPixelId,
+    tiktokPixelId: patch.analytics?.tiktokPixelId ?? before.analytics.tiktokPixelId,
+    gaMeasurementId: patch.analytics?.gaMeasurementId ?? before.analytics.gaMeasurementId,
+  };
+
   const nextNotifications: StoreNotificationsConfig = {
     newOrder: patch.notifications?.newOrder ?? before.notifications.newOrder,
     statusUpdate: patch.notifications?.statusUpdate ?? before.notifications.statusUpdate,
@@ -675,6 +773,7 @@ export async function updateStoreSettings(
     storeOpen: patch.storeOpen ?? before.storeOpen,
     closedMessage: patch.closedMessage ?? before.closedMessage,
     announcement: nextAnnouncement,
+    analytics: nextAnalytics,
     notifications: nextNotifications,
     changeHistory: nextHistory.slice(0, MAX_HISTORY_ENTRIES),
     updatedAt: new Date(),

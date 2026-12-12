@@ -26,6 +26,7 @@ import { formatDeliveryFeeSummary } from '@/src/lib/storeSettings';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
 import { getEffectivePrice } from '@/src/lib/pricing';
+import { trackAddToCart, trackViewContent } from '@/src/lib/analytics';
 import { useCartBump, triggerFlyToCart } from '@/components/CartFlyAnimation';
 
 const emptySubscribe = () => () => {};
@@ -137,6 +138,12 @@ export default function ProductDetail() {
         if (!res.ok) throw new Error('Failed to fetch product');
         const data = await res.json();
         setProduct(data);
+        trackViewContent({
+          id: data._id,
+          name: data.name,
+          price: getEffectivePrice(data),
+          category: typeof data.category === 'object' ? data.category?.name : data.category,
+        });
         
         // Save to recently viewed
         try {
@@ -224,6 +231,13 @@ export default function ProductDetail() {
     }
 
     await addToCart(product);
+    trackAddToCart({
+      id: product._id,
+      name: product.name,
+      price: currentPrice,
+      quantity: 1,
+      category: categoryName,
+    });
     showNotification(`${product.name} added to your collection`, 'success');
   };
 

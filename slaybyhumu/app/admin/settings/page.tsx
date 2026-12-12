@@ -11,11 +11,15 @@ import { GHANA_REGIONS, EMAIL_REGEX, isValidPhone } from '@/src/lib/checkout';
 import {
   ANNOUNCEMENT_MAX_LINK_LENGTH,
   ANNOUNCEMENT_MAX_TEXT_LENGTH,
+  DEFAULT_ANALYTICS,
   DEFAULT_ANNOUNCEMENT,
   DEFAULT_CLOSED_MESSAGE,
   DEFAULT_DELIVERY_REGIONS,
   DEFAULT_STORE_SETTINGS,
   isValidAnnouncementLink,
+  isValidGaMeasurementId,
+  isValidMetaPixelId,
+  isValidTikTokPixelId,
   type AdminStoreSettingsResponse,
   type DeliveryRegionRate,
   type PaystackStatus,
@@ -40,6 +44,7 @@ import {
   Megaphone,
   Sparkles,
   ArrowRight,
+  BarChart3,
 } from 'lucide-react';
 
 type SettingsTab = 'store' | 'delivery' | 'payment' | 'notifications' | 'account' | 'history' | 'diagnostics';
@@ -65,6 +70,9 @@ type StoreFormState = {
   announcementEnabled: boolean;
   announcementText: string;
   announcementLink: string;
+  metaPixelId: string;
+  tiktokPixelId: string;
+  gaMeasurementId: string;
 };
 
 type RegionRowState = {
@@ -144,6 +152,12 @@ function formatChangeSummary(change: SettingsFieldChange): string {
       return `Announcement text: "${String(change.from || 'none')}" → "${String(change.to || 'none')}"`;
     case 'announcement.link':
       return `Announcement link: "${String(change.from || 'none')}" → "${String(change.to || 'none')}"`;
+    case 'analytics.metaPixelId':
+      return `Meta Pixel ID: "${String(change.from || 'none')}" → "${String(change.to || 'none')}"`;
+    case 'analytics.tiktokPixelId':
+      return `TikTok Pixel ID: "${String(change.from || 'none')}" → "${String(change.to || 'none')}"`;
+    case 'analytics.gaMeasurementId':
+      return `Google Analytics 4 ID: "${String(change.from || 'none')}" → "${String(change.to || 'none')}"`;
     case 'storeName':
       return `Store name: "${String(change.from ?? '')}" → "${String(change.to ?? '')}"`;
     case 'contactEmail':
@@ -264,6 +278,9 @@ function AdminSettingsContent() {
     announcementEnabled: DEFAULT_ANNOUNCEMENT.enabled,
     announcementText: DEFAULT_ANNOUNCEMENT.text,
     announcementLink: DEFAULT_ANNOUNCEMENT.link,
+    metaPixelId: DEFAULT_ANALYTICS.metaPixelId,
+    tiktokPixelId: DEFAULT_ANALYTICS.tiktokPixelId,
+    gaMeasurementId: DEFAULT_ANALYTICS.gaMeasurementId,
   });
   const [savedDelivery, setSavedDelivery] = useState<DeliveryFormState>({
     estimatedDeliveryTime: DEFAULT_STORE_SETTINGS.estimatedDeliveryTime,
@@ -305,6 +322,9 @@ function AdminSettingsContent() {
       announcementEnabled: Boolean(data.announcement?.enabled),
       announcementText: data.announcement?.text ?? '',
       announcementLink: data.announcement?.link ?? '',
+      metaPixelId: data.analytics?.metaPixelId ?? '',
+      tiktokPixelId: data.analytics?.tiktokPixelId ?? '',
+      gaMeasurementId: data.analytics?.gaMeasurementId ?? '',
     };
     const nextDelivery: DeliveryFormState = {
       estimatedDeliveryTime: data.estimatedDeliveryTime ?? '',
@@ -410,7 +430,10 @@ function AdminSettingsContent() {
       storeForm.closedMessage !== savedStore.closedMessage ||
       storeForm.announcementEnabled !== savedStore.announcementEnabled ||
       storeForm.announcementText !== savedStore.announcementText ||
-      storeForm.announcementLink !== savedStore.announcementLink,
+      storeForm.announcementLink !== savedStore.announcementLink ||
+      storeForm.metaPixelId !== savedStore.metaPixelId ||
+      storeForm.tiktokPixelId !== savedStore.tiktokPixelId ||
+      storeForm.gaMeasurementId !== savedStore.gaMeasurementId,
     [storeForm, savedStore],
   );
 
@@ -526,6 +549,9 @@ function AdminSettingsContent() {
     const closedMessage = storeForm.closedMessage.trim();
     const announcementText = storeForm.announcementText.trim();
     const announcementLink = storeForm.announcementLink.trim();
+    const metaPixelId = storeForm.metaPixelId.trim();
+    const tiktokPixelId = storeForm.tiktokPixelId.trim().toUpperCase();
+    const gaMeasurementId = storeForm.gaMeasurementId.trim().toUpperCase();
 
     if (!storeName) {
       showNotification('Store name is required', 'error');
@@ -550,6 +576,18 @@ function AdminSettingsContent() {
       );
       return;
     }
+    if (!isValidMetaPixelId(metaPixelId)) {
+      showNotification('Meta Pixel ID must be 5–25 digits (e.g. 123456789012345)', 'error');
+      return;
+    }
+    if (!isValidTikTokPixelId(tiktokPixelId)) {
+      showNotification('TikTok Pixel ID must be 10–32 letters and numbers', 'error');
+      return;
+    }
+    if (!isValidGaMeasurementId(gaMeasurementId)) {
+      showNotification('Google Analytics ID must look like G-XXXXXXXXXX', 'error');
+      return;
+    }
 
     setSaving((s) => ({ ...s, store: true }));
     try {
@@ -567,6 +605,11 @@ function AdminSettingsContent() {
             text: announcementText,
             link: announcementLink,
           },
+          analytics: {
+            metaPixelId,
+            tiktokPixelId,
+            gaMeasurementId,
+          },
         }),
       });
       const data = await res.json();
@@ -583,6 +626,9 @@ function AdminSettingsContent() {
         announcementEnabled: Boolean(data.announcement?.enabled),
         announcementText: data.announcement?.text ?? '',
         announcementLink: data.announcement?.link ?? '',
+        metaPixelId: data.analytics?.metaPixelId ?? '',
+        tiktokPixelId: data.analytics?.tiktokPixelId ?? '',
+        gaMeasurementId: data.analytics?.gaMeasurementId ?? '',
       };
       setSavedStore(nextStore);
       setStoreForm(nextStore);
@@ -1119,6 +1165,75 @@ function AdminSettingsContent() {
                           </div>
                         </div>
                       )}
+                    </div>
+
+                    <hr className="border-zinc-100 dark:border-zinc-800/60" />
+
+                    {/* Marketing Pixels & Analytics */}
+                    <div className="space-y-4">
+                      <div className="flex items-start gap-3">
+                        <BarChart3 className="w-4 h-4 text-[#C5A059] shrink-0 mt-0.5" aria-hidden="true" />
+                        <div>
+                          <p className="font-semibold text-zinc-900 dark:text-white text-sm">
+                            Marketing Pixels &amp; Analytics
+                          </p>
+                          <p className="text-xs text-zinc-500 mt-0.5">
+                            Connect Meta (Instagram/Facebook), TikTok, or Google Analytics 4 to automatically track page views, product views, add-to-bag, checkouts, and GHS purchases on the public storefront.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                          <label htmlFor="meta-pixel-id" className={labelClass}>
+                            Meta Pixel ID
+                          </label>
+                          <input
+                            id="meta-pixel-id"
+                            type="text"
+                            maxLength={25}
+                            value={storeForm.metaPixelId}
+                            onChange={(e) => setStoreForm((f) => ({ ...f, metaPixelId: e.target.value }))}
+                            className={inputClass + ' font-mono'}
+                            placeholder="123456789012345"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="tiktok-pixel-id" className={labelClass}>
+                            TikTok Pixel ID
+                          </label>
+                          <input
+                            id="tiktok-pixel-id"
+                            type="text"
+                            maxLength={32}
+                            value={storeForm.tiktokPixelId}
+                            onChange={(e) =>
+                              setStoreForm((f) => ({ ...f, tiktokPixelId: e.target.value.toUpperCase() }))
+                            }
+                            className={inputClass + ' font-mono uppercase'}
+                            placeholder="C9ABCD12345EFGH"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="ga4-measurement-id" className={labelClass}>
+                            Google Analytics 4
+                          </label>
+                          <input
+                            id="ga4-measurement-id"
+                            type="text"
+                            maxLength={24}
+                            value={storeForm.gaMeasurementId}
+                            onChange={(e) =>
+                              setStoreForm((f) => ({ ...f, gaMeasurementId: e.target.value.toUpperCase() }))
+                            }
+                            className={inputClass + ' font-mono uppercase'}
+                            placeholder="G-XXXXXXXXXX"
+                          />
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-zinc-500">
+                        Leave any field blank to disable that tracker. Pixels never run inside the admin dashboard.
+                      </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">

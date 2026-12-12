@@ -509,3 +509,53 @@ describe('free delivery threshold setting and server checkout enforcement', () =
     expect(unlocked.data.order).toMatchObject({ subtotal: 1000, deliveryFee: 0, totalAmount: 1000 });
   });
 });
+
+describe('marketing pixels and analytics settings validation', () => {
+  it('strictly validates Meta, TikTok, and GA4 IDs and exposes valid IDs publicly', async () => {
+    const admin = await createUser({ role: 'admin', name: 'Humu Owner' });
+    const put = (body: unknown) =>
+      call(adminSettings.PUT, 'PUT', '/api/admin/settings', { token: admin.token, body });
+
+    // Rejects script injection / invalid formats / unknown keys
+    expect((await put({ analytics: {} })).status).toBe(400);
+    expect((await put({ analytics: { bogus: '123' } })).status).toBe(400);
+    expect((await put({ analytics: { metaPixelId: '<script>alert(1)</script>' } })).status).toBe(400);
+    expect((await put({ analytics: { metaPixelId: 'abc123' } })).status).toBe(400);
+    expect((await put({ analytics: { tiktokPixelId: 'bad-id!' } })).status).toBe(400);
+    expect((await put({ analytics: { gaMeasurementId: 'UA-123456-1' } })).status).toBe(400);
+
+    // Accepts valid IDs (normalizing TikTok & GA4 to uppercase)
+    const saved = await put({
+      analytics: {
+        metaPixelId: '123456789012345',
+        tiktokPixelId: 'c9abcd12345efgh678',
+        gaMeasurementId: 'g-abc123def4',
+      },
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.data.analytics).toEqual({
+      metaPixelId: '123456789012345',
+      tiktokPixelId: 'C9ABCD12345EFGH678',
+      gaMeasurementId: 'G-ABC123DEF4',
+    });
+
+    const pub = await call(publicSettings.GET, 'GET', '/api/settings');
+    expect(pub.status).toBe(200);
+    expect(pub.data.analytics).toEqual({
+      metaPixelId: '123456789012345',
+      tiktokPixelId: 'C9ABCD12345EFGH678',
+      gaMeasurementId: 'G-ABC123DEF4',
+    });
+
+    // Clearing IDs disables them cleanly
+    const cleared = await put({
+      analytics: { metaPixelId: '', tiktokPixelId: '', gaMeasurementId: '' },
+    });
+    expect(cleared.status).toBe(200);
+    expect(cleared.data.analytics).toEqual({
+      metaPixelId: '',
+      tiktokPixelId: '',
+      gaMeasurementId: '',
+    });
+  });
+});
