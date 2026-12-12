@@ -72,3 +72,25 @@ export function contactMessage({
   lines.push('', message.trim());
   return lines.join('\n');
 }
+
+// The pre-filled WhatsApp message when a shopper asks about a specific product
+export function productInquiryMessage({
+  productName,
+  price,
+  productUrl,
+  isSoldOut,
+  storeName,
+}: {
+  productName: string;
+  price: number;
+  productUrl?: string;
+  isSoldOut?: boolean;
+  storeName?: string;
+}) {
+  const brand = (storeName || '').trim() || SITE_NAME;
+  const priceText = `₵${Number(price || 0).toFixed(2)}`;
+  const opening = isSoldOut
+    ? `Hi ${brand}, is "${productName}" (${priceText}) going to be restocked soon?`
+    : `Hi ${brand}, I have a question about "${productName}" (${priceText}).`;
+  return productUrl ? `${opening}\n${productUrl}` : opening;
+}
