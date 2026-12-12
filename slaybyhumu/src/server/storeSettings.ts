@@ -15,11 +15,13 @@ import {
   DEFAULT_CLOSED_MESSAGE,
   DEFAULT_DELIVERY_REGIONS,
   DEFAULT_PUBLIC_STORE_SETTINGS,
+  DEFAULT_SOCIAL_LINKS,
   DEFAULT_STORE_SETTINGS,
   isValidAnnouncementLink,
   isValidGaMeasurementId,
   isValidMetaPixelId,
   isValidTikTokPixelId,
+  normalizeSocialUrl,
   type AdminStoreSettingsResponse,
   type DeliveryRegionRate,
   type PaystackStatus,
@@ -29,6 +31,7 @@ import {
   type StoreAnnouncementConfig,
   type StoreNotificationsConfig,
   type StoreSettingsData,
+  type StoreSocialLinksConfig,
 } from '@/src/lib/storeSettings';
 
 export const STORE_SETTINGS_CACHE_KEY = 'sbh:store-settings:v1';
@@ -48,12 +51,14 @@ const ALLOWED_FIELDS = new Set([
   'closedMessage',
   'announcement',
   'analytics',
+  'socialLinks',
   'notifications',
 ]);
 
 const ALLOWED_NOTIFICATION_FIELDS = new Set(['newOrder', 'statusUpdate']);
 const ALLOWED_ANNOUNCEMENT_FIELDS = new Set(['enabled', 'text', 'link']);
 const ALLOWED_ANALYTICS_FIELDS = new Set(['metaPixelId', 'tiktokPixelId', 'gaMeasurementId']);
+const ALLOWED_SOCIAL_LINKS_FIELDS = new Set(['instagram', 'tiktok']);
 const ALLOWED_REGION_FIELDS = new Set(['region', 'fee']);
 
 type MemoryCacheEntry = {
@@ -71,6 +76,7 @@ const cloneSettings = (data: StoreSettingsData): StoreSettingsData => ({
   deliveryRegions: data.deliveryRegions.map((r) => ({ ...r })),
   announcement: { ...data.announcement },
   analytics: { ...data.analytics },
+  socialLinks: { ...data.socialLinks },
   notifications: { ...data.notifications },
   changeHistory: data.changeHistory.map((entry) => ({
     ...entry,
@@ -90,6 +96,7 @@ export function toPublicStoreSettings(settings: StoreSettingsData): PublicStoreS
     closedMessage: settings.closedMessage,
     announcement: { ...settings.announcement },
     analytics: { ...settings.analytics },
+    socialLinks: { ...settings.socialLinks },
   };
 }
 
@@ -198,6 +205,15 @@ function normalizeRawSettings(raw: Record<string, any> | null | undefined): Stor
     gaMeasurementId: isValidGaMeasurementId(rawGa) ? rawGa : '',
   };
 
+  const rawSocialLinks =
+    raw.socialLinks && typeof raw.socialLinks === 'object' ? raw.socialLinks : DEFAULT_SOCIAL_LINKS;
+  const rawInstagram = typeof rawSocialLinks.instagram === 'string' ? rawSocialLinks.instagram : '';
+  const rawTikTokLink = typeof rawSocialLinks.tiktok === 'string' ? rawSocialLinks.tiktok : '';
+  const socialLinks: StoreSocialLinksConfig = {
+    instagram: normalizeSocialUrl('instagram', rawInstagram) ?? '',
+    tiktok: normalizeSocialUrl('tiktok', rawTikTokLink) ?? '',
+  };
+
   const notifications: StoreNotificationsConfig = {
     newOrder: typeof raw.notifications?.newOrder === 'boolean' ? raw.notifications.newOrder : true,
     statusUpdate: typeof raw.notifications?.statusUpdate === 'boolean' ? raw.notifications.statusUpdate : true,
@@ -221,6 +237,7 @@ function normalizeRawSettings(raw: Record<string, any> | null | undefined): Stor
     closedMessage,
     announcement,
     analytics,
+    socialLinks,
     notifications,
     changeHistory,
     ...(updatedAt ? { updatedAt } : {}),
@@ -291,6 +308,7 @@ export async function getPublicStoreSettings(): Promise<PublicStoreSettings> {
       deliveryRegions: DEFAULT_PUBLIC_STORE_SETTINGS.deliveryRegions.map((r) => ({ ...r })),
       announcement: { ...DEFAULT_ANNOUNCEMENT },
       analytics: { ...DEFAULT_ANALYTICS },
+      socialLinks: { ...DEFAULT_SOCIAL_LINKS },
     };
   }
 }
@@ -314,6 +332,7 @@ export type StoreSettingsPatch = {
   closedMessage?: string;
   announcement?: Partial<StoreAnnouncementConfig>;
   analytics?: Partial<StoreAnalyticsConfig>;
+  socialLinks?: Partial<StoreSocialLinksConfig>;
   notifications?: Partial<StoreNotificationsConfig>;
 };
 
@@ -560,6 +579,42 @@ export function validateStoreSettingsPatch(body: unknown): StoreSettingsPatch {
     patch.analytics = analyticsPatch;
   }
 
+  if ('socialLinks' in body) {
+    if (!isPlainObject(body.socialLinks)) {
+      throw new HttpError(400, 'Social links must be an object');
+    }
+    const keys = Object.keys(body.socialLinks);
+    if (keys.length === 0) {
+      throw new HttpError(400, 'Provide at least one social link');
+    }
+    const unknownKeys = keys.filter((k) => !ALLOWED_SOCIAL_LINKS_FIELDS.has(k));
+    if (unknownKeys.length > 0) {
+      throw new HttpError(400, `Unknown social link(s): ${unknownKeys.join(', ')}`);
+    }
+    const socialPatch: Partial<StoreSocialLinksConfig> = {};
+    if ('instagram' in body.socialLinks) {
+      if (typeof body.socialLinks.instagram !== 'string') {
+        throw new HttpError(400, 'Instagram link must be a string');
+      }
+      const normalized = normalizeSocialUrl('instagram', body.socialLinks.instagram);
+      if (normalized === null) {
+        throw new HttpError(400, 'Enter a valid Instagram handle (e.g. @slaybyhumu) or instagram.com URL');
+      }
+      socialPatch.instagram = normalized;
+    }
+    if ('tiktok' in body.socialLinks) {
+      if (typeof body.socialLinks.tiktok !== 'string') {
+        throw new HttpError(400, 'TikTok link must be a string');
+      }
+      const normalized = normalizeSocialUrl('tiktok', body.socialLinks.tiktok);
+      if (normalized === null) {
+        throw new HttpError(400, 'Enter a valid TikTok handle (e.g. @slaybyhumu) or tiktok.com URL');
+      }
+      socialPatch.tiktok = normalized;
+    }
+    patch.socialLinks = socialPatch;
+  }
+
   if ('notifications' in body) {
     if (!isPlainObject(body.notifications)) {
       throw new HttpError(400, 'Notifications must be an object');
@@ -689,6 +744,22 @@ function diffSettings(before: StoreSettingsData, patch: StoreSettingsPatch): ISe
       });
     }
   }
+  if (patch.socialLinks) {
+    if (patch.socialLinks.instagram !== undefined && patch.socialLinks.instagram !== before.socialLinks.instagram) {
+      changes.push({
+        field: 'socialLinks.instagram',
+        from: before.socialLinks.instagram,
+        to: patch.socialLinks.instagram,
+      });
+    }
+    if (patch.socialLinks.tiktok !== undefined && patch.socialLinks.tiktok !== before.socialLinks.tiktok) {
+      changes.push({
+        field: 'socialLinks.tiktok',
+        from: before.socialLinks.tiktok,
+        to: patch.socialLinks.tiktok,
+      });
+    }
+  }
   if (patch.notifications) {
     if (
       patch.notifications.newOrder !== undefined &&
@@ -742,6 +813,11 @@ export async function updateStoreSettings(
     gaMeasurementId: patch.analytics?.gaMeasurementId ?? before.analytics.gaMeasurementId,
   };
 
+  const nextSocialLinks: StoreSocialLinksConfig = {
+    instagram: patch.socialLinks?.instagram ?? before.socialLinks.instagram,
+    tiktok: patch.socialLinks?.tiktok ?? before.socialLinks.tiktok,
+  };
+
   const nextNotifications: StoreNotificationsConfig = {
     newOrder: patch.notifications?.newOrder ?? before.notifications.newOrder,
     statusUpdate: patch.notifications?.statusUpdate ?? before.notifications.statusUpdate,
@@ -774,6 +850,7 @@ export async function updateStoreSettings(
     closedMessage: patch.closedMessage ?? before.closedMessage,
     announcement: nextAnnouncement,
     analytics: nextAnalytics,
+    socialLinks: nextSocialLinks,
     notifications: nextNotifications,
     changeHistory: nextHistory.slice(0, MAX_HISTORY_ENTRIES),
     updatedAt: new Date(),

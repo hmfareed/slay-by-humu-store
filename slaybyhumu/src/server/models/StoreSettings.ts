@@ -5,6 +5,7 @@ import {
   type DeliveryRegionRate,
   type StoreAnalyticsConfig,
   type StoreAnnouncementConfig,
+  type StoreSocialLinksConfig,
 } from '@/src/lib/storeSettings';
 import { SITE_NAME } from '@/src/lib/site';
 import { STORE_WHATSAPP } from '@/src/lib/contact';
@@ -36,6 +37,7 @@ export interface IStoreSettings {
   closedMessage: string;
   announcement: StoreAnnouncementConfig;
   analytics: StoreAnalyticsConfig;
+  socialLinks: StoreSocialLinksConfig;
   notifications: { newOrder: boolean; statusUpdate: boolean };
   changeHistory: ISettingsChangeEntry[];
   createdAt?: Date;
@@ -98,6 +100,12 @@ const storeSettingsSchema = new Schema<IStoreSettings>(
       metaPixelId: { type: String, default: '', trim: true },
       tiktokPixelId: { type: String, default: '', trim: true },
       gaMeasurementId: { type: String, default: '', trim: true },
+    },
+
+    // Storefront social media links (Instagram, TikTok)
+    socialLinks: {
+      instagram: { type: String, default: '', trim: true },
+      tiktok: { type: String, default: '', trim: true },
     },
 
     // In-app notification toggles

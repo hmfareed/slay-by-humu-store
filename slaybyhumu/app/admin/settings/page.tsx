@@ -15,10 +15,12 @@ import {
   DEFAULT_ANNOUNCEMENT,
   DEFAULT_CLOSED_MESSAGE,
   DEFAULT_DELIVERY_REGIONS,
+  DEFAULT_SOCIAL_LINKS,
   DEFAULT_STORE_SETTINGS,
   isValidAnnouncementLink,
   isValidGaMeasurementId,
   isValidMetaPixelId,
+  isValidSocialLink,
   isValidTikTokPixelId,
   type AdminStoreSettingsResponse,
   type DeliveryRegionRate,
@@ -45,6 +47,7 @@ import {
   Sparkles,
   ArrowRight,
   BarChart3,
+  Share2,
 } from 'lucide-react';
 
 type SettingsTab = 'store' | 'delivery' | 'payment' | 'notifications' | 'account' | 'history' | 'diagnostics';
@@ -73,6 +76,8 @@ type StoreFormState = {
   metaPixelId: string;
   tiktokPixelId: string;
   gaMeasurementId: string;
+  instagramUrl: string;
+  tiktokUrl: string;
 };
 
 type RegionRowState = {
@@ -158,6 +163,10 @@ function formatChangeSummary(change: SettingsFieldChange): string {
       return `TikTok Pixel ID: "${String(change.from || 'none')}" → "${String(change.to || 'none')}"`;
     case 'analytics.gaMeasurementId':
       return `Google Analytics 4 ID: "${String(change.from || 'none')}" → "${String(change.to || 'none')}"`;
+    case 'socialLinks.instagram':
+      return `Instagram link: "${String(change.from || 'none')}" → "${String(change.to || 'none')}"`;
+    case 'socialLinks.tiktok':
+      return `TikTok link: "${String(change.from || 'none')}" → "${String(change.to || 'none')}"`;
     case 'storeName':
       return `Store name: "${String(change.from ?? '')}" → "${String(change.to ?? '')}"`;
     case 'contactEmail':
@@ -281,6 +290,8 @@ function AdminSettingsContent() {
     metaPixelId: DEFAULT_ANALYTICS.metaPixelId,
     tiktokPixelId: DEFAULT_ANALYTICS.tiktokPixelId,
     gaMeasurementId: DEFAULT_ANALYTICS.gaMeasurementId,
+    instagramUrl: DEFAULT_SOCIAL_LINKS.instagram,
+    tiktokUrl: DEFAULT_SOCIAL_LINKS.tiktok,
   });
   const [savedDelivery, setSavedDelivery] = useState<DeliveryFormState>({
     estimatedDeliveryTime: DEFAULT_STORE_SETTINGS.estimatedDeliveryTime,
@@ -325,6 +336,8 @@ function AdminSettingsContent() {
       metaPixelId: data.analytics?.metaPixelId ?? '',
       tiktokPixelId: data.analytics?.tiktokPixelId ?? '',
       gaMeasurementId: data.analytics?.gaMeasurementId ?? '',
+      instagramUrl: data.socialLinks?.instagram ?? '',
+      tiktokUrl: data.socialLinks?.tiktok ?? '',
     };
     const nextDelivery: DeliveryFormState = {
       estimatedDeliveryTime: data.estimatedDeliveryTime ?? '',
@@ -433,7 +446,9 @@ function AdminSettingsContent() {
       storeForm.announcementLink !== savedStore.announcementLink ||
       storeForm.metaPixelId !== savedStore.metaPixelId ||
       storeForm.tiktokPixelId !== savedStore.tiktokPixelId ||
-      storeForm.gaMeasurementId !== savedStore.gaMeasurementId,
+      storeForm.gaMeasurementId !== savedStore.gaMeasurementId ||
+      storeForm.instagramUrl !== savedStore.instagramUrl ||
+      storeForm.tiktokUrl !== savedStore.tiktokUrl,
     [storeForm, savedStore],
   );
 
@@ -552,6 +567,8 @@ function AdminSettingsContent() {
     const metaPixelId = storeForm.metaPixelId.trim();
     const tiktokPixelId = storeForm.tiktokPixelId.trim().toUpperCase();
     const gaMeasurementId = storeForm.gaMeasurementId.trim().toUpperCase();
+    const instagramUrl = storeForm.instagramUrl.trim();
+    const tiktokUrl = storeForm.tiktokUrl.trim();
 
     if (!storeName) {
       showNotification('Store name is required', 'error');
@@ -588,6 +605,14 @@ function AdminSettingsContent() {
       showNotification('Google Analytics ID must look like G-XXXXXXXXXX', 'error');
       return;
     }
+    if (!isValidSocialLink('instagram', instagramUrl)) {
+      showNotification('Enter a valid Instagram handle (e.g. @slaybyhumu) or instagram.com link', 'error');
+      return;
+    }
+    if (!isValidSocialLink('tiktok', tiktokUrl)) {
+      showNotification('Enter a valid TikTok handle (e.g. @slaybyhumu) or tiktok.com link', 'error');
+      return;
+    }
 
     setSaving((s) => ({ ...s, store: true }));
     try {
@@ -610,6 +635,10 @@ function AdminSettingsContent() {
             tiktokPixelId,
             gaMeasurementId,
           },
+          socialLinks: {
+            instagram: instagramUrl,
+            tiktok: tiktokUrl,
+          },
         }),
       });
       const data = await res.json();
@@ -629,6 +658,8 @@ function AdminSettingsContent() {
         metaPixelId: data.analytics?.metaPixelId ?? '',
         tiktokPixelId: data.analytics?.tiktokPixelId ?? '',
         gaMeasurementId: data.analytics?.gaMeasurementId ?? '',
+        instagramUrl: data.socialLinks?.instagram ?? '',
+        tiktokUrl: data.socialLinks?.tiktok ?? '',
       };
       setSavedStore(nextStore);
       setStoreForm(nextStore);
@@ -1234,6 +1265,54 @@ function AdminSettingsContent() {
                       <p className="text-[11px] text-zinc-500">
                         Leave any field blank to disable that tracker. Pixels never run inside the admin dashboard.
                       </p>
+                    </div>
+
+                    <hr className="border-zinc-100 dark:border-zinc-800/60" />
+
+                    {/* Social Media Links */}
+                    <div className="space-y-4">
+                      <div className="flex items-start gap-3">
+                        <Share2 className="w-4 h-4 text-[#C5A059] shrink-0 mt-0.5" aria-hidden="true" />
+                        <div>
+                          <p className="font-semibold text-zinc-900 dark:text-white text-sm">
+                            Social Media Links
+                          </p>
+                          <p className="text-xs text-zinc-500 mt-0.5">
+                            Shown in the storefront footer so shoppers can visit your pages. Enter a handle (like @slaybyhumu) or full profile URL. WhatsApp automatically uses your WhatsApp / Contact Phone above.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                          <label htmlFor="social-instagram" className={labelClass}>
+                            Instagram
+                          </label>
+                          <input
+                            id="social-instagram"
+                            type="text"
+                            maxLength={300}
+                            value={storeForm.instagramUrl}
+                            onChange={(e) => setStoreForm((f) => ({ ...f, instagramUrl: e.target.value }))}
+                            className={inputClass}
+                            placeholder="@slaybyhumu or https://instagram.com/slaybyhumu"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="social-tiktok" className={labelClass}>
+                            TikTok
+                          </label>
+                          <input
+                            id="social-tiktok"
+                            type="text"
+                            maxLength={300}
+                            value={storeForm.tiktokUrl}
+                            onChange={(e) => setStoreForm((f) => ({ ...f, tiktokUrl: e.target.value }))}
+                            className={inputClass}
+                            placeholder="@slaybyhumu or https://tiktok.com/@slaybyhumu"
+                          />
+                        </div>
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">
