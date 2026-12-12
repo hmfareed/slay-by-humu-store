@@ -819,3 +819,85 @@ export async function sendWelcomeEmail(params: { to: string; name?: string }): P
     replyTo: brand.contactEmail,
   });
 }
+
+// ── 8. Back-in-Stock Alert ─────────────────────────────────────────────────
+
+export async function sendBackInStockEmail(params: {
+  to: string;
+  product: {
+    _id: Types.ObjectId | string;
+    name: string;
+    price: number;
+    salePrice?: number | null;
+    images?: string[];
+  };
+}): Promise<SendEmailResult> {
+  if (!isResendConfigured()) {
+    return { sent: false, skipped: true, reason: 'RESEND_API_KEY is not configured' };
+  }
+  if (!isDeliverableEmail(params.to)) {
+    return { sent: false, skipped: true, reason: 'Recipient email is not deliverable' };
+  }
+
+  const brand = await loadBrand();
+  const base = getSiteBaseUrl();
+  const productUrl = `${base}/products/${encodeURIComponent(String(params.product._id))}`;
+  const effectivePrice =
+    params.product.salePrice != null &&
+    Number(params.product.salePrice) > 0 &&
+    Number(params.product.salePrice) < Number(params.product.price)
+      ? Number(params.product.salePrice)
+      : Number(params.product.price);
+  const priceLabel = formatGhs(effectivePrice);
+  const heroImage = params.product.images?.[0];
+  const safeImage = heroImage && /^https?:\/\//i.test(heroImage) ? heroImage : '';
+
+  const bodyHtml = `
+    <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#3D3A36;">
+      Good news! The piece you asked to be notified about is back in stock at ${escapeHtml(brand.storeName)}.
+    </p>
+    <div style="background-color:#FAF8F5;border:1px solid #EAE4DC;border-radius:14px;padding:18px;margin:0 0 24px;text-align:center;">
+      ${
+        safeImage
+          ? `<img src="${escapeHtml(safeImage)}" alt="${escapeHtml(params.product.name)}" width="180" style="width:180px;max-width:100%;height:auto;border-radius:10px;margin:0 auto 14px;display:block;" />`
+          : ''
+      }
+      <p style="margin:0 0 6px;font-family:Georgia,'Times New Roman',serif;font-size:18px;font-weight:700;color:#121212;">
+        ${escapeHtml(params.product.name)}
+      </p>
+      <p style="margin:0;font-size:15px;font-weight:600;color:#B8860B;">
+        ${escapeHtml(priceLabel)}
+      </p>
+    </div>
+    <p style="margin:0 0 12px;text-align:center;">
+      <a href="${escapeHtml(productUrl)}" style="display:inline-block;background-color:#B8860B;color:#FFFFFF;font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:14px 28px;border-radius:999px;">
+        Shop Now
+      </a>
+    </p>
+    <p style="margin:12px 0 0;font-size:12px;text-align:center;color:#736D65;">
+      Limited quantities available — order soon before it sells out again.
+    </p>`;
+
+  const text = [
+    `Good news from ${brand.storeName}!`,
+    '',
+    `${params.product.name} (${priceLabel}) is back in stock.`,
+    '',
+    `Shop now: ${productUrl}`,
+    '',
+    'Limited quantities available — order soon before it sells out again.',
+  ].join('\n');
+
+  return sendEmail({
+    to: params.to,
+    subject: `Back in stock: ${params.product.name} | ${brand.storeName}`,
+    html: renderLayout({
+      brand,
+      preheader: `${params.product.name} is back in stock at ${brand.storeName}.`,
+      heading: 'Back in Stock',
+      bodyHtml,
+    }),
+    text,
+    replyTo: brand.contactEmail,
+  });
+}
