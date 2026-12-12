@@ -1,14 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { CreditCard, Loader2, Truck, Phone } from 'lucide-react';
+import { CreditCard, Loader2, Truck, Phone, Receipt } from 'lucide-react';
 import { getOptimizedImageUrl } from '@/src/lib/images';
+import { openCustomerReceipt } from '@/src/lib/customerReceipt';
+import { useStoreSettings } from '@/src/context/StoreSettingsContext';
 
 export type TrackedOrder = {
   _id: string;
   orderNumber?: string;
   status: string;
   paymentStatus: string;
+  paymentMethod?: string;
   subtotal?: number;
   deliveryFee?: number;
   discountAmount?: number;
@@ -16,6 +19,8 @@ export type TrackedOrder = {
   totalAmount: number;
   processingFee?: number;
   chargedAmount?: number;
+  customerName?: string;
+  guest?: { name?: string };
   isClaimed?: boolean;
   createdAt: string;
   shippingAddress?: { address: string; city: string; region?: string; country: string; postalCode?: string; deliveryInstructions?: string };
@@ -40,9 +45,43 @@ export default function OrderTrackingView({
   retryingPayment?: boolean;
   paymentError?: string;
 }) {
+  const { settings } = useStoreSettings();
   const cancelled = order.status === 'cancelled';
   const currentStep = Math.max(0, STEPS.indexOf(order.status === 'picked_up' ? 'delivered' : order.status));
   const showPayNow = Boolean(onRetryPayment && order.paymentStatus === 'unpaid' && !cancelled);
+
+  const handlePrintReceipt = () => {
+    openCustomerReceipt(
+      {
+        orderId: order._id,
+        orderNumber: order.orderNumber,
+        createdAt: order.createdAt,
+        status: order.status,
+        paymentStatus: order.paymentStatus,
+        paymentMethod: order.paymentMethod || 'Paystack',
+        customerName: order.customerName || order.guest?.name,
+        shippingAddress: order.shippingAddress,
+        fulfillment: order.fulfillment,
+        items: order.items.map((item) => ({
+          name: item.product?.name || 'Item no longer available',
+          quantity: item.quantity,
+          price: item.price,
+        })),
+        subtotal: order.subtotal,
+        deliveryFee: order.deliveryFee,
+        discountAmount: order.discountAmount,
+        couponCode: order.couponCode,
+        processingFee: order.processingFee,
+        chargedAmount: order.chargedAmount,
+        totalAmount: order.totalAmount,
+      },
+      {
+        storeName: settings.storeName,
+        contactEmail: settings.contactEmail,
+        contactPhone: settings.contactPhone,
+      },
+    );
+  };
 
   return (
     <div className="bg-brand-panel border border-brand-text/5 rounded-3xl p-8 md:p-12 shadow-soft font-sans">
@@ -54,17 +93,27 @@ export default function OrderTrackingView({
             Placed {new Date(order.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}
           </p>
         </div>
-        <span
-          className={`self-start sm:self-auto px-4 py-1.5 rounded-full text-xs font-medium uppercase tracking-wider ${
-            order.paymentStatus === 'paid'
-              ? 'bg-emerald-500/10 text-emerald-600'
-              : order.paymentStatus === 'refunded'
-              ? 'bg-sky-500/10 text-sky-600'
-              : 'bg-amber-500/10 text-amber-600'
-          }`}
-        >
-          {order.paymentStatus}
-        </span>
+        <div className="flex items-center gap-2.5 flex-wrap self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={handlePrintReceipt}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-brand-text/15 hover:border-brand-accent hover:text-brand-accent text-xs font-medium uppercase tracking-wider text-brand-text transition-colors"
+          >
+            <Receipt className="w-3.5 h-3.5" />
+            Print / Save Receipt
+          </button>
+          <span
+            className={`px-4 py-1.5 rounded-full text-xs font-medium uppercase tracking-wider ${
+              order.paymentStatus === 'paid'
+                ? 'bg-emerald-500/10 text-emerald-600'
+                : order.paymentStatus === 'refunded'
+                ? 'bg-sky-500/10 text-sky-600'
+                : 'bg-amber-500/10 text-amber-600'
+            }`}
+          >
+            {order.paymentStatus}
+          </span>
+        </div>
       </div>
 
       {showPayNow && (

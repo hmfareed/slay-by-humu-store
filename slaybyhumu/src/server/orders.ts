@@ -76,6 +76,7 @@ export const toTrackingView = (order: IOrder) => {
         }
       : undefined,
     guest: order.guest ? { name: order.guest.name } : undefined,
+    customerName: order.contact?.name || order.guest?.name || undefined,
     isClaimed: !!order.user,
     createdAt: order.createdAt,
     items: order.items.map((i) => {

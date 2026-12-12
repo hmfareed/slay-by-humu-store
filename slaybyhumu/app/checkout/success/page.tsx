@@ -3,10 +3,12 @@
 import { useEffect, useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { CheckCircle2, XCircle, Loader2 } from 'lucide-react';
+import { CheckCircle2, XCircle, Loader2, Receipt } from 'lucide-react';
 import { API_URL } from '@/src/lib/api';
 import { findGuestOrder } from '@/src/lib/guestOrders';
 import { trackPurchase } from '@/src/lib/analytics';
+import { openCustomerReceipt, type CustomerReceiptData } from '@/src/lib/customerReceipt';
+import { useStoreSettings } from '@/src/context/StoreSettingsContext';
 import { useCartStore } from '@/src/store/cartStore';
 import { motion } from 'framer-motion';
 
@@ -21,7 +23,9 @@ function PaymentSuccessContent() {
   const [orderNumber, setOrderNumber] = useState('');
   const [guestToken, setGuestToken] = useState('');
   const [isGuestOrder, setIsGuestOrder] = useState(false);
+  const [receiptOrder, setReceiptOrder] = useState<CustomerReceiptData | null>(null);
   const clearCart = useCartStore((s) => s.clearCart);
+  const { settings } = useStoreSettings();
 
   useEffect(() => {
     if (!reference) {
@@ -44,6 +48,39 @@ function PaymentSuccessContent() {
           setIsGuestOrder(!!data.order?.isGuest);
           if (data.order?.isGuest && id) {
             setGuestToken(findGuestOrder(id)?.token || '');
+          }
+          if (data.order) {
+            const rawItems: Array<{ name?: string; quantity?: number; price?: number }> = Array.isArray(data.order.items)
+              ? data.order.items
+              : [];
+            setReceiptOrder({
+              orderId: id,
+              orderNumber: data.order.orderNumber || '',
+              createdAt: data.order.createdAt,
+              status: data.order.status || 'processing',
+              paymentStatus: data.order.paymentStatus || 'paid',
+              paymentMethod: data.order.paymentMethod || 'Paystack',
+              paymentReference: reference,
+              shippingAddress: data.order.deliveryLocation
+                ? {
+                    city: data.order.deliveryLocation.city,
+                    region: data.order.deliveryLocation.region,
+                    country: data.order.deliveryLocation.country,
+                  }
+                : undefined,
+              items: rawItems.map((item) => ({
+                name: item.name || 'Item',
+                quantity: Number(item.quantity) || 1,
+                price: Number(item.price) || 0,
+              })),
+              subtotal: data.order.subtotal,
+              deliveryFee: data.order.deliveryFee,
+              discountAmount: data.order.discountAmount,
+              couponCode: data.order.couponCode,
+              processingFee: data.order.processingFee,
+              chargedAmount: data.order.chargedAmount,
+              totalAmount: Number(data.order.totalAmount) || 0,
+            });
           }
           if (id) {
             trackPurchase({
@@ -118,6 +155,24 @@ function PaymentSuccessContent() {
                 Continue Shopping
               </Link>
             </div>
+            {receiptOrder && (
+              <div className="mt-4 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() =>
+                    openCustomerReceipt(receiptOrder, {
+                      storeName: settings.storeName,
+                      contactEmail: settings.contactEmail,
+                      contactPhone: settings.contactPhone,
+                    })
+                  }
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-brand-text/15 hover:border-brand-accent hover:text-brand-accent text-xs font-sans font-medium uppercase tracking-widest transition-colors"
+                >
+                  <Receipt className="w-4 h-4" />
+                  Print / Save Receipt
+                </button>
+              </div>
+            )}
             {guestToken && (
               <div className="mt-8 pt-6 border-t border-brand-text/10 font-sans text-sm">
                 <p className="text-brand-muted mb-3">
