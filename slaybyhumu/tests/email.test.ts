@@ -185,6 +185,21 @@ describe('Resend transactional emails & self-service password reset', () => {
     expect(sentEmails).toHaveLength(1);
     expect(sentEmails[0].to).toEqual([customer.user.email]);
     expect(sentEmails[0].subject).toContain('Order Shipped');
+    expect(sentEmails[0].html).not.toContain('#reviews');
+
+    // Delivered email for a paid order includes direct per-item #reviews invite links
+    sentEmails.length = 0;
+    const delivered = await sendOrderStatusEmail(order._id, 'delivered');
+    expect(delivered).toMatchObject({ sent: true });
+    expect(sentEmails).toHaveLength(1);
+    expect(sentEmails[0].html).toContain(`/products/${product._id}#reviews`);
+    expect(sentEmails[0].text).toContain(`/products/${product._id}#reviews`);
+
+    // Picked-up email for a paid order also includes direct review invite links
+    sentEmails.length = 0;
+    const pickedUp = await sendOrderStatusEmail(order._id, 'picked_up');
+    expect(pickedUp).toMatchObject({ sent: true });
+    expect(sentEmails[0].html).toContain(`/products/${product._id}#reviews`);
 
     // Customer opts out of order update notifications
     sentEmails.length = 0;
