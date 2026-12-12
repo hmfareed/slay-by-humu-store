@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState, useMemo, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import BrandLogo from '@/components/BrandLogo';
-import { ShoppingBag, User, Menu, Filter, X, Plus } from 'lucide-react';
+import { ShoppingBag, User, Menu, Filter, Plus } from 'lucide-react';
 import QuickViewModal from '@/components/QuickViewModal';
 import { useCartStore } from '@/src/store/cartStore';
 import { API_URL } from '@/src/lib/api';
@@ -13,6 +13,7 @@ import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
 import WishlistButton from '@/components/WishlistButton';
 import { useCartBump, triggerFlyToCart } from '@/components/CartFlyAnimation';
+import { useMounted } from '@/src/lib/useMounted';
 
 import { Suspense } from 'react';
 
@@ -30,7 +31,6 @@ interface Product {
 
 function ProductsContent() {
   const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   
@@ -59,33 +59,40 @@ function ProductsContent() {
   
   const cartItemsCount = useCartStore((state) => state.items.reduce((acc, item) => acc + item.quantity, 0));
   const isCartBumped = useCartBump();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useMounted();
 
-  const fetchProducts = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (category) params.append('category', category);
-      if (search) params.append('search', search);
-      if (minPrice) params.append('minPrice', minPrice);
-      if (maxPrice) params.append('maxPrice', maxPrice);
-      if (sort) params.append('sort', sort);
+  const params = new URLSearchParams();
+  if (category) params.append('category', category);
+  if (search) params.append('search', search);
+  if (minPrice) params.append('minPrice', minPrice);
+  if (maxPrice) params.append('maxPrice', maxPrice);
+  if (sort) params.append('sort', sort);
+  const query = params.toString();
 
-      const res = await fetch(`${API_URL}/products?${params.toString()}`);
-      if (!res.ok) throw new Error('Failed to fetch products');
-      const data = await res.json();
-      setProducts(data);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [category, search, minPrice, maxPrice, sort]);
+  // Loading whenever the current filters haven't finished fetching yet
+  const [loadedQuery, setLoadedQuery] = useState<string | null>(null);
+  const loading = loadedQuery !== query;
 
   useEffect(() => {
-    setMounted(true);
-    fetchProducts();
-  }, [fetchProducts]);
+    let ignore = false; // a newer filter set replaced this request
+    fetch(`${API_URL}/products?${query}`)
+      .then((res) => {
+        if (!res.ok) throw new Error('Failed to fetch products');
+        return res.json();
+      })
+      .then((data: Product[]) => {
+        if (!ignore) setProducts(data);
+      })
+      .catch((err) => {
+        if (!ignore) setError(err instanceof Error ? err.message : '');
+      })
+      .finally(() => {
+        if (!ignore) setLoadedQuery(query);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [query]);
 
   if (loading) {
     return (
@@ -267,6 +274,7 @@ function ProductsContent() {
                     className="group cursor-pointer flex flex-col"
                   >
                     <Link href={`/products/${product._id}`} className="flex-1 relative overflow-hidden bg-brand-panel border border-brand-text/5 shadow-soft rounded-3xl mb-6 aspect-[3/4]">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- src is already a /_next/image optimizer URL from getOptimizedImageUrl */}
                       <img 
                         src={getOptimizedImageUrl(product.images?.[0], 640) || 'https://via.placeholder.com/600'} 
                         alt={product.name} 
@@ -278,6 +286,7 @@ function ProductsContent() {
                       />
                       
                       {hasSecondImage && (
+                        // eslint-disable-next-line @next/next/no-img-element -- src is already a /_next/image optimizer URL from getOptimizedImageUrl
                         <img 
                           src={getOptimizedImageUrl(product.images[1], 640)} 
                           alt={`${product.name} lifestyle`}

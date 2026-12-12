@@ -1,32 +1,107 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { X, Send, Bot, User, MessageCircle, Sparkles, ShoppingBag, Package, ExternalLink, Search, ArrowRight } from 'lucide-react';
+import { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
+import { X, Send, Bot, User, Sparkles, ShoppingBag, ArrowRight } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { API_URL } from '@/src/lib/api';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
 import { getEffectivePrice } from '@/src/lib/pricing';
+import { formatPhoneDisplay } from '@/src/lib/contact';
+import { formatDeliveryFeeSummary } from '@/src/lib/storeSettings';
+import { useStoreSettings } from '@/src/context/StoreSettingsContext';
+import type { CartItem, CartProduct } from '@/src/store/cartStore';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
-interface Message {
+type ChatProduct = Pick<CartProduct, '_id' | 'name' | 'price' | 'salePrice' | 'images'>;
+
+interface ChatOrder {
+  _id: string;
+  orderNumber?: string;
+  status: string;
+  createdAt: string;
+  totalAmount?: number;
+  items?: unknown[];
+}
+
+interface QuickAction {
+  label: string;
+  message: string;
+}
+
+type Message = {
   id: string;
   text: string;
   sender: 'user' | 'ai';
   timestamp: Date;
-  type?: 'text' | 'products' | 'orders' | 'cart' | 'quickActions';
-  data?: any;
-}
+} & (
+  | { type?: 'text'; data?: undefined }
+  | { type: 'products'; data: { products: ChatProduct[] } }
+  | { type: 'orders'; data: { orders: ChatOrder[] } }
+  | { type: 'cart'; data: { items: CartItem[]; total: number } }
+  | { type: 'quickActions'; data: { actions: QuickAction[] } }
+);
 
 interface AIChatProps {
   isOpen: boolean;
   onClose: () => void;
   userName?: string;
   isSignedIn?: boolean;
-  cartItems?: any[];
-  wishlistItems?: any[];
+  cartItems?: CartItem[];
 }
+
+// ── Message formatting ─────────────────────────────────────────────────────
+
+// Renders the bot's light markdown (**bold** and [label](/path)) as React
+// elements. Text is never parsed as HTML, so nothing a customer types (or a
+// product name, or an account name) can inject markup or script.
+const INLINE_MARKUP = /\*\*(.+?)\*\*|\[(.+?)\]\((.+?)\)/g;
+
+function renderInline(line: string, onNavigate: () => void): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  let last = 0;
+  for (const match of line.matchAll(INLINE_MARKUP)) {
+    const index = match.index ?? 0;
+    if (index > last) nodes.push(line.slice(last, index));
+    const [whole, bold, label, href] = match;
+    if (bold !== undefined) {
+      nodes.push(<strong key={index}>{bold}</strong>);
+    } else if (href.startsWith('/') && !href.startsWith('//')) {
+      // Only links within the store; anything else stays plain text
+      nodes.push(
+        <Link key={index} href={href} onClick={onNavigate} className="text-brand-accent underline">
+          {label}
+        </Link>,
+      );
+    } else {
+      nodes.push(whole);
+    }
+    last = index + whole.length;
+  }
+  if (last < line.length) nodes.push(line.slice(last));
+  return nodes;
+}
+
+export function RichText({ text, onNavigate }: { text: string; onNavigate: () => void }) {
+  return (
+    <>
+      {text.split('\n').map((line, i) =>
+        line === '' ? <p key={i} className="h-2" /> : <p key={i}>{renderInline(line, onNavigate)}</p>,
+      )}
+    </>
+  );
+}
+
+const STATUS_COLORS: Record<string, string> = {
+  pending: 'text-amber-500 bg-amber-500/10',
+  processing: 'text-blue-500 bg-blue-500/10',
+  shipped: 'text-violet-500 bg-violet-500/10',
+  picked_up: 'text-violet-500 bg-violet-500/10',
+  delivered: 'text-emerald-500 bg-emerald-500/10',
+  cancelled: 'text-rose-500 bg-rose-500/10',
+};
 
 // ── Intent Detection ───────────────────────────────────────────────────────
 
@@ -68,35 +143,39 @@ function extractSearchTerms(text: string): string {
 
 // ── Component ──────────────────────────────────────────────────────────────
 
-export default function AIChat({ isOpen, onClose, userName, isSignedIn = false, cartItems = [], wishlistItems = [] }: AIChatProps) {
+const WELCOME_ACTIONS: QuickAction[] = [
+  { label: 'Browse Products', message: 'Show me your best products' },
+  { label: 'Track My Order', message: 'Where is my order?' },
+  { label: 'View My Cart', message: "What's in my cart?" },
+  { label: 'Talk to Support', message: 'I need help with something' },
+];
+
+export default function AIChat({ isOpen, onClose, userName, isSignedIn = false, cartItems = [] }: AIChatProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const { settings } = useStoreSettings();
 
-  // Welcome message
-  useEffect(() => {
-    if (isOpen && messages.length === 0) {
-      const greeting = userName ? `Hello ${userName}!` : 'Hello there!';
-      setMessages([
-        {
-          id: 'welcome',
-          text: `${greeting} I'm your Slay Assistant. I can help you find products, track orders, manage your account, and more. What can I do for you?`,
-          sender: 'ai',
-          timestamp: new Date(),
-          type: 'quickActions',
-          data: {
-            actions: [
-              { label: 'Browse Products', message: 'Show me your best products' },
-              { label: 'Track My Order', message: 'Where is my order?' },
-              { label: 'View My Cart', message: "What's in my cart?" },
-              { label: 'Talk to Support', message: 'I need help with something' },
-            ]
-          }
-        },
-      ]);
-    }
-  }, [isOpen, userName, messages.length]);
+  // The conversation always opens with a welcome, so it's part of what's shown
+  // rather than state set after the first render.
+  const welcome = useMemo<Message>(
+    () => ({
+      id: 'welcome',
+      text: `${userName ? `Hello ${userName}!` : 'Hello there!'} I'm your Slay Assistant. I can help you find products, track orders, manage your account, and more. What can I do for you?`,
+      sender: 'ai',
+      timestamp: new Date(),
+      type: 'quickActions',
+      data: { actions: WELCOME_ACTIONS },
+    }),
+    [userName],
+  );
+  const shownMessages = useMemo(() => [welcome, ...messages], [welcome, messages]);
+
+  // Store policy the bot quotes comes from the admin's store settings, so it
+  // never drifts from what checkout and the policy pages say.
+  const storeName = settings.storeName;
+  const phone = formatPhoneDisplay(settings.contactPhone);
 
   // Auto-scroll
   useEffect(() => {
@@ -127,7 +206,7 @@ export default function AIChat({ isOpen, onClose, userName, isSignedIn = false, 
   // ── Response Generators ────────────────────────────────────────────────
 
   const generateResponse = useCallback(async (userText: string): Promise<Message> => {
-    const { intent, query } = detectIntent(userText);
+    const { intent } = detectIntent(userText);
     const baseMsg = { id: (Date.now() + 1).toString(), sender: 'ai' as const, timestamp: new Date() };
 
     switch (intent) {
@@ -135,7 +214,7 @@ export default function AIChat({ isOpen, onClose, userName, isSignedIn = false, 
       case 'greeting': {
         const greetings = [
           `Hey${userName ? ` ${userName}` : ''}! How can I help you today?`,
-          `Hello${userName ? ` ${userName}` : ''}! Welcome to Slay By Humu. What are you looking for?`,
+          `Hello${userName ? ` ${userName}` : ''}! Welcome to ${storeName}. What are you looking for?`,
           `Hi there! Ready to help you find your perfect look. What's on your mind?`,
         ];
         return { ...baseMsg, text: greetings[Math.floor(Math.random() * greetings.length)], type: 'text' };
@@ -186,7 +265,7 @@ export default function AIChat({ isOpen, onClose, userName, isSignedIn = false, 
           return { ...baseMsg, text: "Your cart is empty right now. Want me to recommend some products? Just tell me what style you're looking for.", type: 'text' };
         }
         const total = cartItems.reduce((sum, item) => {
-          const p = item.product || item;
+          const p = item.product;
           return sum + getEffectivePrice({ price: p.price || 0, salePrice: p.salePrice }) * (item.quantity || 1);
         }, 0);
         return {
@@ -198,10 +277,17 @@ export default function AIChat({ isOpen, onClose, userName, isSignedIn = false, 
       }
 
       case 'delivery_info': {
+        const threshold = Number(settings.freeDeliveryThreshold) || 0;
+        const lines = [
+          settings.estimatedDeliveryTime && `• Delivery across Ghana: **${settings.estimatedDeliveryTime}**`,
+          `• Delivery fee: **${formatDeliveryFeeSummary(settings.deliveryRegions)}**, depending on your region`,
+          threshold > 0 && `• **Free delivery** on orders of ₵${threshold.toLocaleString()} or more`,
+          `• You'll get an update when your order ships, and can follow it on the [Track Order](/track-order) page`,
+        ].filter(Boolean);
         return {
           ...baseMsg,
           type: 'text',
-          text: `**Delivery Info:**\n\n• Orders are processed within **1–2 business days**\n• Delivery within Ghana: **1–3 days**\n• International shipping: **5–10 business days**\n• You'll receive a tracking update once your order ships\n\nNeed to update your delivery address? Go to **Account → Delivery Address**.`
+          text: `**Delivery Info:**\n\n${lines.join('\n')}\n\nNeed to update your delivery address? Go to [Delivery Address](/account/address).`
         };
       }
 
@@ -209,7 +295,7 @@ export default function AIChat({ isOpen, onClose, userName, isSignedIn = false, 
         return {
           ...baseMsg,
           type: 'text',
-          text: `**Returns & Refunds:**\n\n• Returns accepted within **7 days** of delivery\n• Items must be **unused** and in original packaging\n• Contact us via **WhatsApp (+233 54 488 6256)** to start a return\n• Refunds are processed within **3–5 business days** after we receive the item\n\nFor damaged or wrong items, please send photos via WhatsApp for faster resolution.`
+          text: `**Returns & Refunds:**\n\n• Return requests must be made within **7 days** of delivery\n• Items must be **unopened and unworn**, in the original packaging with tags and seals intact\n• Message us on **WhatsApp (${phone})** with your order number to start a return\n• Approved refunds go back to your original payment method through Paystack\n• Original delivery costs aren't refundable\n\nRead the full [Refund Policy](/refund-policy) for details.`
         };
       }
 
@@ -239,7 +325,7 @@ export default function AIChat({ isOpen, onClose, userName, isSignedIn = false, 
         return {
           ...baseMsg,
           type: 'text',
-          text: `**Payment & Checkout:**\n\n• We accept **Mobile Money** (MTN, Vodafone, AirtelTigo)\n• **Credit/Debit cards** (Visa, Mastercard)\n• **Bank Transfer**\n\n**To checkout:**\n1. Add items to your cart\n2. Go to Cart → Proceed to Checkout\n3. Enter your delivery address\n4. Choose payment method and confirm\n\nAll payments are secure. Need help adding something to your cart?`
+          text: `**Payment & Checkout:**\n\n• We accept **Mobile Money** and **debit/credit cards** through Paystack's secure checkout\n\n**To checkout:**\n1. Add items to your cart\n2. Go to Cart → Proceed to Checkout\n3. Enter your delivery details\n4. Pay on the Paystack page and you'll come straight back to your receipt\n\nNeed help adding something to your cart?`
         };
       }
 
@@ -247,24 +333,24 @@ export default function AIChat({ isOpen, onClose, userName, isSignedIn = false, 
         const responses = [
           "You're welcome! Happy to help. Is there anything else you need?",
           "My pleasure! Don't hesitate to ask if you need anything else.",
-          "Glad I could help! Enjoy your shopping experience at Slay By Humu.",
+          `Glad I could help! Enjoy your shopping experience at ${storeName}.`,
         ];
         return { ...baseMsg, text: responses[Math.floor(Math.random() * responses.length)], type: 'text' };
       }
 
       case 'farewell': {
-        return { ...baseMsg, text: `Goodbye${userName ? ` ${userName}` : ''}! Thanks for visiting Slay By Humu. Come back anytime!`, type: 'text' };
+        return { ...baseMsg, text: `Goodbye${userName ? ` ${userName}` : ''}! Thanks for visiting ${storeName}. Come back anytime!`, type: 'text' };
       }
 
       default: {
         return {
           ...baseMsg,
           type: 'text',
-          text: `I'm not sure I understand that. Here are some things I can help with:\n\n• **Find products** — "Show me straight wigs"\n• **Track orders** — "Where is my order?"\n• **Cart info** — "What's in my cart?"\n• **Payment help** — "How do I pay?"\n• **Account help** — "Change my address"\n\nOr you can reach our team directly via **WhatsApp at +233 54 488 6256**.`
+          text: `I'm not sure I understand that. Here are some things I can help with:\n\n• **Find products** — "Show me straight wigs"\n• **Track orders** — "Where is my order?"\n• **Cart info** — "What's in my cart?"\n• **Payment help** — "How do I pay?"\n• **Account help** — "Change my address"\n\nOr you can reach our team directly via **WhatsApp at ${phone}**.`
         };
       }
     }
-  }, [userName, isSignedIn, cartItems, searchProducts, fetchOrders]);
+  }, [userName, isSignedIn, cartItems, searchProducts, fetchOrders, settings, storeName, phone]);
 
   // ── Send Handler ─────────────────────────────────────────────────────
 
@@ -294,14 +380,15 @@ export default function AIChat({ isOpen, onClose, userName, isSignedIn = false, 
 
   // ── Render Helpers ───────────────────────────────────────────────────
 
-  const renderProductCards = (products: any[]) => (
+  const renderProductCards = (products: ChatProduct[]) => (
     <div className="grid grid-cols-2 gap-2 mt-3">
-      {products.map((p: any) => (
+      {products.map((p) => (
         <Link key={p._id} href={`/products/${p._id}`} onClick={onClose}
           className="bg-brand-bg rounded-xl overflow-hidden border border-brand-text/5 hover:border-brand-accent/30 transition-all group">
-          <div className="aspect-square overflow-hidden bg-brand-text/5">
+          <div className="relative aspect-square overflow-hidden bg-brand-text/5">
             {p.images?.[0] ? (
-              <img src={getOptimizedImageUrl(p.images[0], 256)} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+              // Already resized by Cloudinary, so Next's optimizer is skipped
+              <Image src={getOptimizedImageUrl(p.images[0], 256)} alt={p.name} fill unoptimized sizes="128px" className="object-cover group-hover:scale-105 transition-transform" />
             ) : (
               <div className="w-full h-full flex items-center justify-center"><ShoppingBag className="w-8 h-8 text-brand-muted" /></div>
             )}
@@ -322,26 +409,19 @@ export default function AIChat({ isOpen, onClose, userName, isSignedIn = false, 
     </div>
   );
 
-  const renderOrderCards = (orders: any[]) => (
+  const renderOrderCards = (orders: ChatOrder[]) => (
     <div className="space-y-2 mt-3">
-      {orders.map((o: any) => {
-        const statusColors: Record<string, string> = {
-          'Pending': 'text-amber-500 bg-amber-500/10',
-          'Processing': 'text-blue-500 bg-blue-500/10',
-          'Shipped': 'text-violet-500 bg-violet-500/10',
-          'Delivered': 'text-emerald-500 bg-emerald-500/10',
-          'Cancelled': 'text-rose-500 bg-rose-500/10',
-        };
-        const color = statusColors[o.status] || 'text-zinc-500 bg-zinc-500/10';
+      {orders.map((o) => {
+        const color = STATUS_COLORS[o.status] || 'text-zinc-500 bg-zinc-500/10';
         return (
           <Link key={o._id} href="/account/orders" onClick={onClose}
             className="flex items-center justify-between p-3 bg-brand-bg rounded-xl border border-brand-text/5 hover:border-brand-accent/20 transition-colors">
             <div>
-              <p className="font-sans font-semibold text-xs text-brand-text">Order #{o._id?.substring(0, 8)}</p>
+              <p className="font-sans font-semibold text-xs text-brand-text">Order #{o.orderNumber || o._id?.substring(0, 8)}</p>
               <p className="font-sans text-[10px] text-brand-muted mt-0.5">{new Date(o.createdAt).toLocaleDateString()} • {o.items?.length || 0} item(s)</p>
             </div>
             <div className="text-right">
-              <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${color}`}>{o.status}</span>
+              <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${color}`}>{o.status.replace('_', ' ')}</span>
               <p className="font-sans font-bold text-xs text-brand-text mt-0.5">₵{o.totalAmount?.toLocaleString()}</p>
             </div>
           </Link>
@@ -350,14 +430,14 @@ export default function AIChat({ isOpen, onClose, userName, isSignedIn = false, 
     </div>
   );
 
-  const renderCartItems = (items: any[], total: number) => (
+  const renderCartItems = (items: CartItem[], total: number) => (
     <div className="space-y-2 mt-3">
-      {items.map((item: any, idx: number) => {
-        const product = item.product || item;
+      {items.map((item, idx) => {
+        const product = item.product;
         return (
           <div key={idx} className="flex items-center gap-3 p-2.5 bg-brand-bg rounded-xl border border-brand-text/5">
-            <div className="w-10 h-10 rounded-lg overflow-hidden bg-brand-text/5 flex-shrink-0">
-              {product.images?.[0] ? <img src={getOptimizedImageUrl(product.images[0], 128)} className="w-full h-full object-cover" /> : <ShoppingBag className="w-5 h-5 m-auto text-brand-muted" />}
+            <div className="relative w-10 h-10 rounded-lg overflow-hidden bg-brand-text/5 flex-shrink-0">
+              {product.images?.[0] ? <Image src={getOptimizedImageUrl(product.images[0], 128)} alt={product.name} fill unoptimized sizes="40px" className="object-cover" /> : <ShoppingBag className="w-5 h-5 m-auto text-brand-muted" />}
             </div>
             <div className="flex-1 min-w-0">
               <p className="font-sans font-medium text-xs truncate">{product.name}</p>
@@ -386,24 +466,13 @@ export default function AIChat({ isOpen, onClose, userName, isSignedIn = false, 
   );
 
   const renderMessageContent = (msg: Message) => {
-    // Text with basic markdown-like formatting
-    const formatText = (text: string) => {
-      return text.split('\n').map((line, i) => {
-        // Bold
-        const formatted = line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-        // Links
-        const withLinks = formatted.replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" class="text-brand-accent underline">$1</a>');
-        return <p key={i} className={line === '' ? 'h-2' : ''} dangerouslySetInnerHTML={{ __html: withLinks || '&nbsp;' }} />;
-      });
-    };
-
     return (
       <div>
-        <div className="text-sm font-sans leading-relaxed">{formatText(msg.text)}</div>
-        {msg.type === 'products' && msg.data?.products && renderProductCards(msg.data.products)}
-        {msg.type === 'orders' && msg.data?.orders && renderOrderCards(msg.data.orders)}
-        {msg.type === 'cart' && msg.data?.items && renderCartItems(msg.data.items, msg.data.total)}
-        {msg.type === 'quickActions' && msg.data?.actions && renderQuickActions(msg.data.actions)}
+        <div className="text-sm font-sans leading-relaxed"><RichText text={msg.text} onNavigate={onClose} /></div>
+        {msg.type === 'products' && renderProductCards(msg.data.products)}
+        {msg.type === 'orders' && renderOrderCards(msg.data.orders)}
+        {msg.type === 'cart' && renderCartItems(msg.data.items, msg.data.total)}
+        {msg.type === 'quickActions' && renderQuickActions(msg.data.actions)}
       </div>
     );
   };
@@ -439,7 +508,7 @@ export default function AIChat({ isOpen, onClose, userName, isSignedIn = false, 
 
         {/* Messages */}
         <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
-          {messages.map((msg) => (
+          {shownMessages.map((msg) => (
             <div key={msg.id} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
               <div className={`max-w-[90%] flex gap-2 ${msg.sender === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
                 <div className={`w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center mt-1 ${msg.sender === 'user' ? 'bg-brand-accent/10' : 'bg-brand-text/5'}`}>

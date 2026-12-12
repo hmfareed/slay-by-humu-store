@@ -305,6 +305,7 @@ export default function OrdersPage() {
                       {/* First product image */}
                       <div className="w-14 h-14 rounded-xl overflow-hidden bg-brand-bg flex-shrink-0">
                         {order.items[0]?.product?.images?.[0] ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- src is already a /_next/image optimizer URL from getOptimizedImageUrl
                           <img src={getOptimizedImageUrl(order.items[0].product.images[0], 128)} alt="" className="w-full h-full object-cover" />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center"><Package className="w-6 h-6 text-brand-muted" /></div>
@@ -428,6 +429,7 @@ export default function OrdersPage() {
                           <div key={i} className="flex items-center gap-3">
                             <div className="w-10 h-12 rounded-lg overflow-hidden bg-brand-bg flex-shrink-0">
                               {item.product?.images?.[0] ? (
+                                // eslint-disable-next-line @next/next/no-img-element -- src is already a /_next/image optimizer URL from getOptimizedImageUrl
                                 <img src={getOptimizedImageUrl(item.product.images[0], 128)} alt="" className="w-full h-full object-cover" />
                               ) : null}
                             </div>

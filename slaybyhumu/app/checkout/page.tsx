@@ -379,7 +379,6 @@ export default function CheckoutPage() {
             orderId: activeOrderId,
             orderNumber: orderData.order.orderNumber,
             token: activeGuestToken,
-            createdAt: Date.now(),
           });
         }
 
@@ -478,7 +477,7 @@ export default function CheckoutPage() {
                 { label: 'Order secured', delay: 0 },
                 { label: 'Details encrypted', delay: 0.5 },
                 { label: 'Connecting to payment gateway', delay: 1.0 },
-              ].map((step, i) => (
+              ].map((step) => (
                 <motion.div
                   key={step.label}
                   initial={{ opacity: 0, x: -16 }}
@@ -697,6 +696,7 @@ export default function CheckoutPage() {
                     <div className="flex items-center gap-5">
                       <div className="w-14 h-20 bg-brand-text/5 overflow-hidden rounded-xl flex-shrink-0">
                         {item.product.images?.[0] ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- src is already a /_next/image optimizer URL from getOptimizedImageUrl
                           <img src={getOptimizedImageUrl(item.product.images[0], 256)} alt={item.product.name} className="w-full h-full object-cover dark:mix-blend-normal mix-blend-multiply" />
                         ) : null}
                       </div>

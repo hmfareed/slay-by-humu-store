@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft, User, Package, MapPin, CreditCard, Settings, LogOut,
@@ -20,18 +20,19 @@ import { whatsappLink } from '@/src/lib/contact';
 import { SITE_NAME } from '@/src/lib/site';
 import { compressImage, fitsUploadLimit, TOO_LARGE_MESSAGE } from '@/src/lib/compressImage';
 import AIChat from '@/components/AIChat';
+import { useMounted } from '@/src/lib/useMounted';
 
 const API = API_URL;
 
 export default function AccountPage() {
-  const { user, isLoggedIn, isLoading, logout, refreshUser, orderCount } = useAuth();
+  const { user, isLoggedIn, logout, refreshUser, orderCount } = useAuth();
   const { showNotification } = useNotification();
   const { settings: storeSettings } = useStoreSettings();
-  const { theme, setTheme } = useTheme();
+  const { theme } = useTheme();
   const { isInstalled, openModal } = usePWAStore();
   const cartCount = useCartStore((s) => s.getTotalItems());
   const wishlistCount = useWishlistStore((s) => s.items.length);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useMounted();
   const notificationCount = useNotificationStore((s) => s.unreadCount);
 
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -39,10 +40,6 @@ export default function AccountPage() {
   const [viewingPic, setViewingPic] = useState(false);
   const [isAIChatOpen, setIsAIChatOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
@@ -72,7 +69,7 @@ export default function AccountPage() {
         const err = await res.json();
         showNotification(err.message || 'Failed to upload picture', 'error');
       }
-    } catch (err) {
+    } catch {
       showNotification('Network error uploading picture', 'error');
     } finally {
       setUploadingAvatar(false);
@@ -150,6 +147,7 @@ export default function AccountPage() {
                   {uploadingAvatar ? (
                     <div className="w-5 h-5 border-2 border-brand-text/20 border-t-brand-accent rounded-full animate-spin" />
                   ) : user.avatar ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- stored avatar URL is not guaranteed to be on an images.remotePatterns host; matches the other avatar imgs
                     <img src={user.avatar} alt={user.name} className="w-full h-full object-cover" />
                   ) : (
                     <span className="text-2xl font-serif font-bold text-brand-accent">
@@ -348,6 +346,7 @@ export default function AccountPage() {
       {viewingPic && user?.avatar && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-4 animate-in fade-in duration-200" onClick={() => setViewingPic(false)}>
           <div className="relative max-w-lg w-full aspect-square rounded-3xl overflow-hidden bg-brand-bg shadow-2xl scale-in-95 duration-200">
+            {/* eslint-disable-next-line @next/next/no-img-element -- stored avatar URL is not guaranteed to be on an images.remotePatterns host; matches the other avatar imgs */}
             <img src={user.avatar} alt="Profile" className="w-full h-full object-cover" />
             <button className="absolute top-4 right-4 w-10 h-10 bg-black/50 text-white rounded-full flex items-center justify-center ">
               ×

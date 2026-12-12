@@ -581,5 +581,66 @@ describe('Paystack webhook', () => {
 
   it('acknowledges events it cannot use', async () => {
     expect((await send({ event: 'charge.success', data: { metadata: { orderId: 'nope' } } })).status).toBe(200);
+    expect((await send({ event: 'charge.success', data: {} })).status).toBe(200);
+  });
+
+  it('rejects signed bodies that are not JSON', async () => {
+    const rawBody = 'not json';
+    const res = await call(webhook.POST, 'POST', '/api/payments/webhook', {
+      rawBody,
+      headers: { 'x-paystack-signature': sign(rawBody) },
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects every event when no secret is configured', async () => {
+    const saved = process.env.PAYSTACK_SECRET_KEY;
+    process.env.PAYSTACK_SECRET_KEY = '';
+    try {
+      const rawBody = JSON.stringify({ event: 'charge.success', data: {} });
+      const forged = crypto.createHmac('sha512', '').update(rawBody).digest('hex');
+      const res = await call(webhook.POST, 'POST', '/api/payments/webhook', {
+        rawBody,
+        headers: { 'x-paystack-signature': forged },
+      });
+      expect(res.status).toBe(401);
+    } finally {
+      process.env.PAYSTACK_SECRET_KEY = saved;
+    }
+  });
+
+  it('answers 500 on a failure so Paystack retries, and the retry finishes the job once', async () => {
+    const { token, user } = await createUser();
+    const placed = await call(orders.POST, 'POST', '/api/orders', {
+      token,
+      body: { shippingAddress: ship, items: [{ product: bob, quantity: 2 }] },
+    });
+    const orderId = placed.data.order._id;
+    const stockBefore = (await Product.findById(bob))!.stock;
+    const confirmations = () => Notification.countDocuments({ user: user._id, title: 'Payment Confirmed ✅' });
+    const charge = { event: 'charge.success', data: { amount: 61200, metadata: { orderId } } };
+
+    // The database fails while taking stock, after the order was marked paid
+    const spy = vi.spyOn(Product, 'updateOne').mockRejectedValueOnce(new Error('database unavailable'));
+    try {
+      expect((await send(charge)).status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await Order.findById(orderId)).toMatchObject({ paymentStatus: 'paid', status: 'processing' });
+    expect((await Product.findById(bob))!.stock).toBe(stockBefore);
+    expect(await confirmations()).toBe(0);
+
+    // Paystack's retry takes the stock and sends the confirmation
+    expect((await send(charge)).status).toBe(200);
+    expect((await Product.findById(bob))!.stock).toBe(stockBefore - 2);
+    expect(await confirmations()).toBe(1);
+
+    // Later retries and the verify call repeat nothing
+    expect((await send(charge)).status).toBe(200);
+    stubPaystack({ status: 'success', amount: 61200, metadata: { orderId } });
+    expect((await call(verify.GET, 'GET', 'x', { params: { reference: 'r' } })).status).toBe(200);
+    expect((await Product.findById(bob))!.stock).toBe(stockBefore - 2);
+    expect(await confirmations()).toBe(1);
   });
 });

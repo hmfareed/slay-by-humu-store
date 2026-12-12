@@ -21,6 +21,16 @@ interface Address {
   isDefault: boolean;
 }
 
+/** Fetch the saved addresses; null when the request fails. */
+async function requestAddresses(): Promise<Address[] | null> {
+  try {
+    const res = await fetch(`${API}/addresses`);
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+
 const emptyForm = { name: '', phone: '', region: '', city: '', street: '', gpsAddress: '', isDefault: false };
 
 export default function AddressPage() {
@@ -35,19 +45,23 @@ export default function AddressPage() {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (!authLoading && !isLoggedIn) { router.push('/login'); return; }
-    if (isLoggedIn) fetchAddresses();
-  }, [isLoggedIn, authLoading]);
-
   const fetchAddresses = async () => {
     setLoading(true);
-    try {
-      const res = await fetch(`${API}/addresses`);
-      if (res.ok) setAddresses(await res.json());
-    } catch { /* silent */ }
-    finally { setLoading(false); }
+    const data = await requestAddresses();
+    if (data) setAddresses(data);
+    setLoading(false);
   };
+
+  useEffect(() => {
+    if (!authLoading && !isLoggedIn) { router.push('/login'); return; }
+    // `loading` starts true, so the initial load only clears it when done.
+    if (isLoggedIn) {
+      requestAddresses().then((data) => {
+        if (data) setAddresses(data);
+        setLoading(false);
+      });
+    }
+  }, [isLoggedIn, authLoading, router]);
 
   const handleSave = async () => {
     if (!form.name || !form.phone || !form.region || !form.city || !form.street) {

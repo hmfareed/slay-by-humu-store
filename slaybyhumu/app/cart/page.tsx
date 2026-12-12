@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useCartStore } from '@/src/store/cartStore';
+import { useCartStore, type CartProduct } from '@/src/store/cartStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Minus, Plus, Trash2, ShoppingBag, ArrowRight } from 'lucide-react';
 import { useNotification } from '@/src/context/NotificationContext';
@@ -13,6 +13,7 @@ import { hasSession } from '@/src/lib/session';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
 import FreeDeliveryProgress from '@/components/FreeDeliveryProgress';
+import { useMounted } from '@/src/lib/useMounted';
 
 export default function CartPage() {
   const items = useCartStore((s) => s.items);
@@ -28,14 +29,13 @@ export default function CartPage() {
   const freeDeliveryUnlocked = getFreeDeliveryProgress(totalPrice, storeSettings.freeDeliveryThreshold).unlocked;
   const isStoreClosed = !storeSettings.storeOpen;
 
-  const [mounted, setMounted] = useState(false);
+  const mounted = useMounted();
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setMounted(true);
-    // Sync from backend if logged in and local cart is empty
+    // Sync from backend if logged in and local cart is empty (checked once, on mount)
     const sync = async () => {
-      if (hasSession() && items.length === 0) {
+      if (hasSession() && useCartStore.getState().items.length === 0) {
         try {
           const res = await fetch(`${API_URL}/cart`);
           if (res.ok) {
@@ -49,14 +49,14 @@ export default function CartPage() {
       setLoading(false);
     };
     sync();
-  }, []);
+  }, [setItems]);
 
   const handleRemove = async (productId: string, name: string) => {
     await removeItem(productId);
     showNotification(`${name} removed from bag`, 'info');
   };
 
-  const handleIncrease = async (product: any) => {
+  const handleIncrease = async (product: CartProduct) => {
     await addItem(product);
   };
 
@@ -110,7 +110,7 @@ export default function CartPage() {
             </div>
             <h2 className="text-2xl font-serif tracking-tight mb-3">Your bag is empty</h2>
             <p className="text-brand-muted font-sans font-light text-sm mb-8 max-w-sm mx-auto">
-              Looks like you haven't added any pieces yet. Explore our collection to find your perfect look.
+              Looks like you haven&apos;t added any pieces yet. Explore our collection to find your perfect look.
             </p>
             <Link
               href="/categories"
@@ -141,6 +141,7 @@ export default function CartPage() {
                       {/* Product Image */}
                       <Link href={`/products/${item.product._id}`} className="w-24 h-28 rounded-xl overflow-hidden flex-shrink-0 bg-brand-bg">
                         {item.product.images?.[0] ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- src is already a /_next/image optimizer URL from getOptimizedImageUrl
                           <img
                             src={getOptimizedImageUrl(item.product.images[0], 256)}
                             alt={item.product.name}

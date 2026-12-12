@@ -16,7 +16,9 @@ export function getGuestOrders(): GuestOrderRef[] {
   }
 }
 
-export function saveGuestOrder(ref: GuestOrderRef) {
+/** Saves (or moves to the front) a guest order; `createdAt` defaults to now. */
+export function saveGuestOrder(input: Omit<GuestOrderRef, 'createdAt'> & { createdAt?: number }) {
+  const ref: GuestOrderRef = { ...input, createdAt: input.createdAt ?? Date.now() };
   const list = getGuestOrders().filter((o) => o.orderId !== ref.orderId);
   list.unshift(ref);
   localStorage.setItem(KEY, JSON.stringify(list.slice(0, 20)));

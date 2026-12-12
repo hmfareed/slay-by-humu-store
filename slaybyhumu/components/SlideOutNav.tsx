@@ -8,6 +8,7 @@ import { useCartStore } from '@/src/store/cartStore';
 import { useWishlistStore } from '@/src/store/wishlistStore';
 import { usePWAStore } from '@/src/store/pwaStore';
 import BrandLogo from '@/components/BrandLogo';
+import { useMounted } from '@/src/lib/useMounted';
 
 const tabs = [
   { href: '/', label: 'Home', icon: Home },
@@ -19,16 +20,15 @@ const tabs = [
 
 export default function SlideOutNav() {
   const [isOpen, setIsOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useMounted();
   const pathname = usePathname();
+  const [prevPathname, setPrevPathname] = useState(pathname);
 
   const cartCount = useCartStore((s) => s.getTotalItems());
   const wishlistCount = useWishlistStore((s) => s.items.length);
   const { isInstalled, promptInstall } = usePWAStore();
 
   useEffect(() => {
-    setMounted(true);
-
     const handleOpen = () => setIsOpen(true);
     const handleClose = () => setIsOpen(false);
 
@@ -47,10 +47,11 @@ export default function SlideOutNav() {
     };
   }, []);
 
-  // Close automatically on route navigation
-  useEffect(() => {
+  // Close automatically on route navigation (state adjusted during render, not in an effect)
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
     setIsOpen(false);
-  }, [pathname]);
+  }
 
   const handleClose = () => setIsOpen(false);
 

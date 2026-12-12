@@ -23,7 +23,7 @@ export default function TermsPage() {
           <section>
             <h2 className="text-2xl font-serif mb-4 text-brand-text">3. Products and Pricing</h2>
             <p>
-              We strive to display our products and their colors as accurately as possible. However, the actual colors you see will depend on your monitor, and we cannot guarantee that your monitor's display of any color will be accurate. All prices are subject to change without notice. We reserve the right to modify or discontinue any product at any time.
+              We strive to display our products and their colors as accurately as possible. However, the actual colors you see will depend on your monitor, and we cannot guarantee that your monitor&apos;s display of any color will be accurate. All prices are subject to change without notice. We reserve the right to modify or discontinue any product at any time.
             </p>
           </section>
 

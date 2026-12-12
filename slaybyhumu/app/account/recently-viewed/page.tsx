@@ -1,11 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowLeft, Clock, ShoppingBag } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/src/context/AuthContext';
 import PriceDisplay from '@/components/PriceDisplay';
+import { useMounted } from '@/src/lib/useMounted';
 
 interface RecentProduct {
   _id: string;
@@ -18,15 +20,14 @@ interface RecentProduct {
 
 export default function RecentlyViewedPage() {
   const { user } = useAuth();
-  const [products, setProducts] = useState<RecentProduct[]>([]);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
+  // Read once on the client (for the user known at first render). Nothing is
+  // shown until hydration completes, so server and client markup still match.
+  const [products, setProducts] = useState<RecentProduct[]>(() => {
+    if (typeof window === 'undefined') return [];
     const key = `recent_products_${user ? user._id : 'guest'}`;
-    const recent = JSON.parse(localStorage.getItem(key) || '[]');
-    setProducts(recent);
-  }, []);
+    return JSON.parse(localStorage.getItem(key) || '[]');
+  });
+  const mounted = useMounted();
 
   const handleClear = () => {
     const key = `recent_products_${user ? user._id : 'guest'}`;
@@ -64,7 +65,7 @@ export default function RecentlyViewedPage() {
               <Clock className="w-8 h-8 text-brand-muted" />
             </div>
             <h2 className="text-xl font-serif font-bold tracking-tight mb-2 text-brand-text">No history yet</h2>
-            <p className="text-brand-muted text-sm font-sans mb-6">Looks like you haven't browsed any products recently.</p>
+            <p className="text-brand-muted text-sm font-sans mb-6">Looks like you haven&apos;t browsed any products recently.</p>
             <Link href="/products" className="btn-gold inline-flex items-center gap-2 px-8 py-3 text-sm shadow-soft">
               Start Shopping
             </Link>
@@ -81,9 +82,11 @@ export default function RecentlyViewedPage() {
                 <Link href={`/products/${product._id}`} className="group block bg-brand-panel rounded-2xl border border-brand-text/5 overflow-hidden hover:border-brand-accent/30 transition-colors">
                   <div className="aspect-[4/5] bg-zinc-100 dark:bg-zinc-800 relative overflow-hidden">
                     {product.image ? (
-                      <img 
-                        src={product.image} 
-                        alt={product.name} 
+                      <Image
+                        src={product.image}
+                        alt={product.name}
+                        fill
+                        sizes="(min-width: 1024px) 224px, (min-width: 768px) 33vw, 50vw"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                     ) : (

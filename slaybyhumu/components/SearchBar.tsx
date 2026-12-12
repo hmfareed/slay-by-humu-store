@@ -9,6 +9,14 @@ import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
 import { isOnSale } from '@/src/lib/pricing';
 
+interface SearchResult {
+  _id: string;
+  name: string;
+  price: number;
+  salePrice?: number | null;
+  images?: string[];
+}
+
 interface SearchBarProps {
   onSearch?: (query: string) => void;
   className?: string;
@@ -17,7 +25,7 @@ interface SearchBarProps {
 
 export default function SearchBar({ onSearch, className, autoFocus }: SearchBarProps) {
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<any[]>([]);
+  const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -124,6 +132,7 @@ export default function SearchBar({ onSearch, className, autoFocus }: SearchBarP
                 >
                   <div className="w-10 h-10 rounded-lg overflow-hidden bg-brand-bg flex-shrink-0">
                     {product.images?.[0] ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- src is already a /_next/image optimizer URL from getOptimizedImageUrl
                       <img src={getOptimizedImageUrl(product.images[0], 128)} alt={product.name} className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full bg-brand-text/10" />
@@ -150,7 +159,7 @@ export default function SearchBar({ onSearch, className, autoFocus }: SearchBarP
             </div>
           ) : !loading ? (
             <div className="p-6 text-center">
-              <p className="text-sm text-brand-muted">No products found for "{query}"</p>
+              <p className="text-sm text-brand-muted">No products found for &quot;{query}&quot;</p>
             </div>
           ) : null}
         </div>

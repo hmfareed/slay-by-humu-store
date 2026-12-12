@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
-import { Search, Heart, ShoppingBag, ArrowLeft, SlidersHorizontal } from 'lucide-react';
+import { Search, Heart, ArrowLeft, SlidersHorizontal } from 'lucide-react';
 import { useCartStore } from '@/src/store/cartStore';
 import { useWishlistStore } from '@/src/store/wishlistStore';
 import { useNotification } from '@/src/context/NotificationContext';
@@ -42,7 +42,8 @@ export default function CategoriesPage() {
   const wishlistItems = useWishlistStore((s) => s.items);
   const addToWishlist = useWishlistStore((s) => s.addItem);
   const removeFromWishlist = useWishlistStore((s) => s.removeItem);
-  const isInWishlist = useWishlistStore((s) => s.isInWishlist);
+  // Derived from the subscribed `items` so hearts re-render when the wishlist changes
+  const isInWishlist = (productId: string) => wishlistItems.some((item) => item._id === productId);
   const { showNotification } = useNotification();
 
   useEffect(() => {
@@ -56,8 +57,8 @@ export default function CategoriesPage() {
           );
           setProducts(realProducts);
         }
-      } catch (err: any) {
-        console.warn('Backend connection notice:', err?.message || err);
+      } catch (err) {
+        console.warn('Backend connection notice:', (err instanceof Error && err.message) || err);
       } finally {
         setLoading(false);
       }
@@ -251,6 +252,7 @@ export default function CategoriesPage() {
                 >
                   <Link href={`/products/${product._id}`} className="block">
                     <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-brand-panel border border-brand-text/5 mb-3">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- src is already a /_next/image optimizer URL from getOptimizedImageUrl */}
                       <img
                         src={getOptimizedImageUrl(product.images[0], 640)}
                         alt={product.name}

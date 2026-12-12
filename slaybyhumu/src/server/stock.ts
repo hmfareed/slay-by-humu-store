@@ -28,10 +28,17 @@ async function takeLine(orderId: Types.ObjectId, line: Line) {
   const claimed = await setLineFlag(orderId, line._id, false, true);
   if (claimed.modifiedCount === 0) return true; // already taken by another request
 
-  const taken = await Product.updateOne(
-    { _id: line.product, stock: { $gte: line.quantity } },
-    { $inc: { stock: -line.quantity } },
-  );
+  let taken;
+  try {
+    taken = await Product.updateOne(
+      { _id: line.product, stock: { $gte: line.quantity } },
+      { $inc: { stock: -line.quantity } },
+    );
+  } catch (error) {
+    // Give the claim back, so a retry takes this line instead of skipping it
+    await setLineFlag(orderId, line._id, true, false);
+    throw error;
+  }
   if (taken.modifiedCount === 1) return true;
 
   await setLineFlag(orderId, line._id, true, false);

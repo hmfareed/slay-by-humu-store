@@ -17,7 +17,7 @@ export default function AboutPage() {
             </p>
           </div>
           <p>
-            At Slay By Humu, we don't just sell hair; we provide an experience. Our commitment extends beyond our products to our exceptional customer service. We are here to support you in your hair journey, offering guidance, care tips, and a community that celebrates individuality and luxury.
+            At Slay By Humu, we don&apos;t just sell hair; we provide an experience. Our commitment extends beyond our products to our exceptional customer service. We are here to support you in your hair journey, offering guidance, care tips, and a community that celebrates individuality and luxury.
           </p>
           <p>
             Thank you for choosing Slay By Humu. We are honored to be part of your beauty routine and look forward to helping you express your unique style.

@@ -1,18 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Download, Sparkles } from 'lucide-react';
 import { usePWAStore } from '@/src/store/pwaStore';
+import { useMounted } from '@/src/lib/useMounted';
 
 export default function InstallBanner() {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useMounted();
   const { isInstalled, isBannerDismissed, promptInstall, dismissBanner } = usePWAStore();
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const shouldShow = mounted && !isInstalled && !isBannerDismissed;
 

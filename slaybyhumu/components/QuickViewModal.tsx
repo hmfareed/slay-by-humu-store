@@ -90,6 +90,7 @@ export default function QuickViewModal({ product, isOpen, onClose }: QuickViewMo
             {/* Image Gallery */}
             <div className="w-full md:w-1/2 h-64 md:h-auto bg-brand-text/5 relative">
               {product.images?.[0] ? (
+                // eslint-disable-next-line @next/next/no-img-element -- src is already a /_next/image optimizer URL from getOptimizedImageUrl
                 <img 
                   src={getOptimizedImageUrl(product.images[0], 640)} 
                   alt={product.name} 

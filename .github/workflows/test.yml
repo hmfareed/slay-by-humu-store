@@ -29,6 +29,9 @@ jobs:
       - name: Type check
         run: bunx tsc --noEmit
 
+      - name: Lint
+        run: bunx eslint . --max-warnings=0
+
       - name: API tests
         run: bun run test
         env:

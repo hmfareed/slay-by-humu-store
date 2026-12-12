@@ -1,15 +1,16 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Heart, ShoppingBag, ArrowLeft, Trash2, Package } from 'lucide-react';
-import { useWishlistStore } from '@/src/store/wishlistStore';
+import { Heart, ShoppingBag, ArrowLeft, Package } from 'lucide-react';
+import { useWishlistStore, type WishlistProduct } from '@/src/store/wishlistStore';
 import { useCartStore } from '@/src/store/cartStore';
 import { useNotification } from '@/src/context/NotificationContext';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
 import { triggerFlyToCart } from '@/components/CartFlyAnimation';
+import { useMounted } from '@/src/lib/useMounted';
 
 export default function WishlistPage() {
   const items = useWishlistStore((s) => s.items);
@@ -18,14 +19,13 @@ export default function WishlistPage() {
   const hydrateGuestWishlist = useWishlistStore((s) => s.hydrateGuestWishlist);
   const addToCart = useCartStore((s) => s.addItem);
   const { showNotification } = useNotification();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useMounted();
 
   useEffect(() => {
-    setMounted(true);
     hydrateGuestWishlist();
   }, [hydrateGuestWishlist]);
 
-  const handleMoveToCart = async (product: any, e?: React.MouseEvent) => {
+  const handleMoveToCart = async (product: WishlistProduct, e?: React.MouseEvent) => {
     if (e) {
       triggerFlyToCart(e, product.images?.[0] ? getOptimizedImageUrl(product.images[0], 200) : undefined);
     } else {
@@ -121,6 +121,7 @@ export default function WishlistPage() {
                 >
                   <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-brand-panel border border-brand-text/5 mb-3">
                     <Link href={`/products/${product._id}`}>
+                      {/* eslint-disable-next-line @next/next/no-img-element -- src is already a /_next/image optimizer URL from getOptimizedImageUrl */}
                       <img
                         src={getOptimizedImageUrl(product.images?.[0], 640)}
                         alt={product.name}
