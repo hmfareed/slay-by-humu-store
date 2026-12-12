@@ -66,6 +66,8 @@ interface Order {
   };
   subtotal?: number;
   deliveryFee?: number;
+  discountAmount?: number;
+  couponCode?: string;
   processingFee?: number;
   chargedAmount?: number;
   totalAmount: number;
@@ -1053,18 +1055,26 @@ function AdminOrdersContent() {
                     ))}
                   </div>
                   <div className="mt-4 pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
-                    {!!selectedOrder.deliveryFee && (
+                    {(!!selectedOrder.deliveryFee || (!!selectedOrder.discountAmount && selectedOrder.discountAmount > 0)) && (
                       <>
                         <div className="flex justify-between items-center text-xs text-zinc-500">
                           <span>Items Subtotal</span>
                           <span className="font-mono tabular-nums">
-                            ₵{Number(selectedOrder.subtotal ?? Math.max(0, selectedOrder.totalAmount - selectedOrder.deliveryFee)).toLocaleString()}
+                            ₵{Number(selectedOrder.subtotal ?? Math.max(0, selectedOrder.totalAmount + (selectedOrder.discountAmount ?? 0) - (selectedOrder.deliveryFee ?? 0))).toLocaleString()}
                           </span>
                         </div>
-                        <div className="flex justify-between items-center text-xs text-zinc-500">
-                          <span>Delivery Fee</span>
-                          <span className="font-mono tabular-nums">₵{Number(selectedOrder.deliveryFee).toLocaleString()}</span>
-                        </div>
+                        {!!selectedOrder.deliveryFee && (
+                          <div className="flex justify-between items-center text-xs text-zinc-500">
+                            <span>Delivery Fee</span>
+                            <span className="font-mono tabular-nums">₵{Number(selectedOrder.deliveryFee).toLocaleString()}</span>
+                          </div>
+                        )}
+                        {!!selectedOrder.discountAmount && selectedOrder.discountAmount > 0 && (
+                          <div className="flex justify-between items-center text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                            <span>Promo{selectedOrder.couponCode ? ` (${selectedOrder.couponCode})` : ''}</span>
+                            <span className="font-mono tabular-nums">-₵{Number(selectedOrder.discountAmount).toLocaleString()}</span>
+                          </div>
+                        )}
                       </>
                     )}
                     <div className="flex justify-between items-center">

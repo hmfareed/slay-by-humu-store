@@ -17,6 +17,8 @@ import { DEFAULT_CLOSED_MESSAGE, findRegionRate } from '@/src/lib/storeSettings'
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
 import { saveGuestOrder } from '@/src/lib/guestOrders';
+import { computeCouponDiscount, normalizeCouponCode, type CouponType } from '@/src/lib/coupons';
+import { Tag, X, Loader2 } from 'lucide-react';
 import CheckoutDetailsForm, { type CheckoutFormValues } from '@/components/CheckoutDetailsForm';
 import {
   CHECKOUT_COUNTRY,
@@ -40,6 +42,15 @@ type SavedAddress = {
 };
 
 type Profile = { name?: string; email?: string; phone?: string; hasOrders?: boolean };
+
+type AppliedCoupon = {
+  code: string;
+  type: CouponType;
+  value: number;
+  maxDiscount: number | null;
+  minOrderAmount: number;
+  summary: string;
+};
 
 const EMPTY_FORM: CheckoutFormValues = { name: '', email: '', phone: '', region: '', city: '', address: '', instructions: '' };
 
@@ -82,6 +93,10 @@ export default function CheckoutPage() {
 
   const [loading, setLoading] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const [couponError, setCouponError] = useState('');
   const [pendingOrder, setPendingOrder] = useState<{
     orderId: string;
     orderNumber?: string;
@@ -158,12 +173,73 @@ export default function CheckoutPage() {
   );
   const deliveryFee = selectedRegionRate ? selectedRegionRate.fee : 0;
 
+  // Promo code discount: recomputes live if cart subtotal or selected region changes
+  const activeCoupon =
+    appliedCoupon && totalPrice >= appliedCoupon.minOrderAmount ? appliedCoupon : null;
+  const discountAmount = activeCoupon
+    ? computeCouponDiscount(
+        {
+          type: activeCoupon.type,
+          value: activeCoupon.value,
+          maxDiscount: activeCoupon.maxDiscount,
+        },
+        totalPrice,
+        deliveryFee,
+      )
+    : 0;
+
   // Paystack Ghana fee: 1.95% (no flat fee for GHS).
-  // Matches server formula in /api/payments/initialize: chargedAmount = (subtotal + deliveryFee) / (1 - 0.0195)
+  // Matches server formula in /api/payments/initialize: chargedAmount = orderTotal / (1 - 0.0195)
   const PAYSTACK_RATE = 0.0195;
-  const orderTotal = parseFloat((totalPrice + deliveryFee).toFixed(2));
+  const orderTotal = parseFloat(Math.max(0, totalPrice + deliveryFee - discountAmount).toFixed(2));
   const grandTotal = parseFloat((orderTotal / (1 - PAYSTACK_RATE)).toFixed(2));
   const paystackFee = parseFloat((grandTotal - orderTotal).toFixed(2));
+
+  const handleApplyCoupon = async () => {
+    const normalized = normalizeCouponCode(couponInput);
+    if (!normalized) {
+      setCouponError('Enter a promo code');
+      return;
+    }
+    setApplyingCoupon(true);
+    setCouponError('');
+    try {
+      const res = await fetch(`${API_URL}/coupons/validate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: normalized,
+          subtotal: totalPrice,
+          deliveryFee,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCouponError(data.message || 'Promo code could not be applied');
+        return;
+      }
+      setAppliedCoupon({
+        code: data.code,
+        type: data.type,
+        value: data.value,
+        maxDiscount: data.maxDiscount ?? null,
+        minOrderAmount: data.minOrderAmount ?? 0,
+        summary: data.summary,
+      });
+      setCouponInput(data.code);
+      showNotification(`Promo code ${data.code} applied (${data.summary})`, 'success');
+    } catch {
+      setCouponError('Network error while checking promo code');
+    } finally {
+      setApplyingCoupon(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput('');
+    setCouponError('');
+  };
 
   const clientErrors = useMemo(() => {
     const base = validateCheckout(details);
@@ -241,7 +317,8 @@ export default function CheckoutPage() {
         deliveryInstructions: delivery.instructions,
       };
       const profileOptions = isGuest ? {} : { saveToProfile, addressId: selectedAddressId || undefined };
-      const fingerprint = JSON.stringify({ isGuest, contact, shippingAddress, deliveryFee, items: orderItemsPayload, ...profileOptions });
+      const appliedCode = activeCoupon?.code || undefined;
+      const fingerprint = JSON.stringify({ isGuest, contact, shippingAddress, deliveryFee, couponCode: appliedCode, items: orderItemsPayload, ...profileOptions });
 
       let activeOrderId = pendingOrder?.fingerprint === fingerprint ? pendingOrder.orderId : '';
       let activeGuestToken = pendingOrder?.fingerprint === fingerprint ? pendingOrder.guestToken : undefined;
@@ -256,6 +333,7 @@ export default function CheckoutPage() {
             shippingAddress,
             paymentMethod: 'Paystack',
             items: orderItemsPayload,
+            ...(appliedCode ? { couponCode: appliedCode } : {}),
             ...profileOptions,
           }),
         });
@@ -628,6 +706,76 @@ export default function CheckoutPage() {
                 ))}
               </div>
 
+              {/* Promo Code Box */}
+              <div className="border-t border-brand-text/10 pt-6 mb-6 font-sans">
+                {activeCoupon ? (
+                  <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Tag className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 truncate">
+                          {activeCoupon.code}
+                        </p>
+                        <p className="text-[11px] text-brand-muted truncate">{activeCoupon.summary}</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleRemoveCoupon}
+                      className="p-1.5 rounded-full text-brand-muted hover:text-rose-500 hover:bg-rose-500/10 transition-colors shrink-0"
+                      aria-label="Remove promo code"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <label htmlFor="checkout-promo-code" className="block text-xs uppercase tracking-widest text-brand-muted font-medium">
+                      Promo Code
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="checkout-promo-code"
+                        type="text"
+                        maxLength={32}
+                        value={couponInput}
+                        onChange={(e) => {
+                          setCouponInput(e.target.value.toUpperCase());
+                          if (couponError) setCouponError('');
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void handleApplyCoupon();
+                          }
+                        }}
+                        placeholder="Enter code (e.g. SLAY10)"
+                        className="flex-1 min-w-0 px-4 py-2.5 bg-brand-bg border border-brand-text/15 rounded-xl text-sm font-mono uppercase tracking-wider text-brand-text placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-brand-muted/70 focus:outline-none focus:border-brand-accent"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleApplyCoupon()}
+                        disabled={applyingCoupon || !couponInput.trim()}
+                        className="px-5 py-2.5 rounded-xl bg-brand-text text-brand-bg text-xs font-semibold uppercase tracking-widest hover:opacity-90 transition-opacity disabled:opacity-40 inline-flex items-center gap-1.5 shrink-0"
+                      >
+                        {applyingCoupon ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                        {applyingCoupon ? 'Checking' : 'Apply'}
+                      </button>
+                    </div>
+                    {couponError && (
+                      <p role="alert" className="text-xs text-rose-500 font-medium">
+                        {couponError}
+                      </p>
+                    )}
+                    {appliedCoupon && !activeCoupon && (
+                      <p className="text-xs text-amber-600 dark:text-amber-400">
+                        {appliedCoupon.code} requires a minimum subtotal of ₵{appliedCoupon.minOrderAmount.toFixed(2)}.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <div className="border-t border-brand-text/10 pt-8 mb-10 space-y-4">
                 {/* Subtotal */}
                 <div className="flex justify-between text-base font-sans text-brand-muted">
@@ -650,6 +798,13 @@ export default function CheckoutPage() {
                       : 'Select region'}
                   </span>
                 </div>
+                {/* Promo discount */}
+                {activeCoupon && discountAmount > 0 && (
+                  <div className="flex justify-between text-base font-sans text-emerald-600 dark:text-emerald-400 font-medium">
+                    <span>Promo ({activeCoupon.code})</span>
+                    <span>-₵{discountAmount.toFixed(2)}</span>
+                  </div>
+                )}
                 {/* Paystack processing fee — paid by customer */}
                 <div className="flex justify-between text-sm font-sans text-brand-muted">
                   <span className="flex items-center gap-1.5">

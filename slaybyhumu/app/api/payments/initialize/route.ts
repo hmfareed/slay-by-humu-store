@@ -87,8 +87,13 @@ export const POST = handler(async (req) => {
           userId: userId ?? 'guest',
           orderNumber: order.orderNumber || '',
           customerName: payerName,
-          subtotal: (order.subtotal ?? Math.max(0, order.totalAmount - (order.deliveryFee ?? 0))).toFixed(2),
+          subtotal: (
+            order.subtotal ??
+            Math.max(0, order.totalAmount + (order.discountAmount ?? 0) - (order.deliveryFee ?? 0))
+          ).toFixed(2),
           deliveryFee: (order.deliveryFee ?? 0).toFixed(2),
+          discountAmount: (order.discountAmount ?? 0).toFixed(2),
+          ...(order.couponCode ? { couponCode: order.couponCode } : {}),
           productTotal: productTotal.toFixed(2),
           processingFee: processingFee.toFixed(2),
           chargedAmount: chargedAmount.toFixed(2),
