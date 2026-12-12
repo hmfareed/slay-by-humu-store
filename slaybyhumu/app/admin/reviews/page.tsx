@@ -14,6 +14,7 @@ import {
   X,
   ExternalLink,
   MessageSquareQuote,
+  BadgeCheck,
 } from 'lucide-react';
 import { API_URL } from '@/src/lib/api';
 import { hasSession, setCachedUser } from '@/src/lib/session';
@@ -39,6 +40,7 @@ interface AdminReview {
   rating: number;
   comment: string;
   images?: string[];
+  verifiedPurchase?: boolean;
   user: ReviewUser | null;
   product: ReviewProduct | null;
   createdAt: string;
@@ -481,18 +483,26 @@ function AdminReviewsContent() {
                           )}
                         </div>
                         <div className="min-w-0">
-                          {review.user ? (
-                            <Link
-                              href={`/admin/customers/${review.user._id}`}
-                              className="text-sm font-semibold text-zinc-900 dark:text-white hover:text-[#C5A059] transition-colors block truncate"
-                            >
-                              {review.user.name}
-                            </Link>
-                          ) : (
-                            <span className="text-sm font-medium italic text-zinc-400 dark:text-zinc-500 block">
-                              Deleted Customer
-                            </span>
-                          )}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {review.user ? (
+                              <Link
+                                href={`/admin/customers/${review.user._id}`}
+                                className="text-sm font-semibold text-zinc-900 dark:text-white hover:text-[#C5A059] transition-colors truncate"
+                              >
+                                {review.user.name}
+                              </Link>
+                            ) : (
+                              <span className="text-sm font-medium italic text-zinc-400 dark:text-zinc-500">
+                                Deleted Customer
+                              </span>
+                            )}
+                            {review.verifiedPurchase && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
+                                <BadgeCheck size={11} aria-hidden="true" />
+                                Verified Buyer
+                              </span>
+                            )}
+                          </div>
                           {review.user?.email && (
                             <p className="text-xs text-zinc-500 truncate">{review.user.email}</p>
                           )}

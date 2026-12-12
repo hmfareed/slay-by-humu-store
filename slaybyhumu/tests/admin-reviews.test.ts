@@ -61,6 +61,7 @@ describe('admin reviews API', () => {
       user: efua.id,
       rating: 5,
       comment: 'Super silky',
+      verifiedPurchase: true,
       images: ['https://res.cloudinary.com/test/image/upload/v1/reviews/efua.jpg'],
       createdAt: new Date('2026-02-10T10:00:00Z'),
     });
@@ -73,6 +74,7 @@ describe('admin reviews API', () => {
     expect(res.data[0]).toMatchObject({
       rating: 5,
       comment: 'Super silky',
+      verifiedPurchase: true,
       images: ['https://res.cloudinary.com/test/image/upload/v1/reviews/efua.jpg'],
       user: { name: 'Efua Boateng', email: efua.user.email },
       product: { name: 'Bone Straight Bob', category: 'Straight' },
