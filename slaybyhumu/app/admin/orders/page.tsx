@@ -28,8 +28,10 @@ import {
   RotateCcw,
   Save,
   Clock,
+  Plus,
 } from 'lucide-react';
 import ProductThumbnail from '@/components/admin/ProductThumbnail';
+import RecordManualOrderModal from '@/components/admin/RecordManualOrderModal';
 import { hasSession, setCachedUser } from '@/src/lib/session';
 import { customerWhatsappLink } from '@/src/lib/contact';
 import { exportOrdersCsv, printOrderPackingSlip } from '@/src/lib/adminOrderExport';
@@ -143,6 +145,7 @@ function AdminOrdersContent() {
   const [showStaleCleanup, setShowStaleCleanup] = useState(false);
   const [staleHours, setStaleHours] = useState<24 | 48 | 72>(48);
   const [isCleaningStale, setIsCleaningStale] = useState(false);
+  const [showRecordManualOrder, setShowRecordManualOrder] = useState(false);
 
   // In-app floating toast notifications
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -550,6 +553,14 @@ function AdminOrdersContent() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setShowRecordManualOrder(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#C5A059] hover:bg-[#b08d4b] text-white rounded-xl text-xs font-semibold uppercase tracking-wider active:scale-[0.98] transition-all duration-150 shadow-sm"
+          >
+            <Plus size={15} />
+            Record Order
+          </button>
           {stale24Count > 0 && (
             <button
               type="button"
@@ -1518,6 +1529,16 @@ function AdminOrdersContent() {
           </div>
         )}
       </AnimatePresence>
+
+      {/* Record Manual / WhatsApp / Walk-In Order Modal */}
+      <RecordManualOrderModal<Order>
+        open={showRecordManualOrder}
+        onClose={() => setShowRecordManualOrder(false)}
+        onCreated={({ order }) => {
+          setOrders((prev) => [order, ...prev]);
+          showToast('success', `Recorded manual order ${displayOrderCode(order)}.`);
+        }}
+      />
     </div>
   );
 }
