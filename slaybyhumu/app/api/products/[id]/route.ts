@@ -1,8 +1,9 @@
 import { handler, json, fail, readForm, readJson } from '@/src/server/http';
 import { requireAdmin } from '@/src/server/auth';
 import { uploadImages } from '@/src/server/cloudinary';
-import { Product } from '@/src/server/models';
+import { Product, RestockAlert } from '@/src/server/models';
 import { assertValidPricing, parsePriceInput } from '@/src/server/pricing';
+import { notifyRestockSubscribersIfAvailable } from '@/src/server/restock';
 
 type Params = { id: string };
 
@@ -25,7 +26,7 @@ export const PUT = handler<Params>(async (req, { id }) => {
   const updates: Record<string, unknown> = { ...fields };
   delete updates.existingImages;
 
-  const existing = await Product.findById(id).select('price salePrice images');
+  const existing = await Product.findById(id).select('price salePrice images stock isSoldOut');
   if (!existing) return fail(404, 'Product not found');
 
   // Validate the price/sale price pair the product will end up with,
@@ -85,6 +86,8 @@ export const PUT = handler<Params>(async (req, { id }) => {
 
   const product = await Product.findByIdAndUpdate(id, updates, { new: true });
   if (!product) return fail(404, 'Product not found');
+
+  await notifyRestockSubscribersIfAvailable(existing, product);
   return json(product);
 });
 
@@ -113,8 +116,13 @@ export const PATCH = handler<Params>(async (req, { id }) => {
     return fail(400, 'Provide stock or isFeatured to update.');
   }
 
+  const before = await Product.findById(id).select('stock isSoldOut').lean();
+  if (!before) return fail(404, 'Product not found');
+
   const product = await Product.findByIdAndUpdate(id, updates, { new: true });
   if (!product) return fail(404, 'Product not found');
+
+  await notifyRestockSubscribersIfAvailable(before, product);
   return json(product);
 });
 
@@ -123,5 +131,6 @@ export const DELETE = handler<Params>(async (req, { id }) => {
   await requireAdmin(req);
   const product = await Product.findByIdAndDelete(id);
   if (!product) return fail(404, 'Product not found');
+  await RestockAlert.deleteMany({ product: id });
   return json({ message: 'Product deleted successfully' });
 });

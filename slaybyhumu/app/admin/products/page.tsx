@@ -17,6 +17,7 @@ import {
   RefreshCw,
   UploadCloud,
   Star,
+  Bell,
 } from 'lucide-react';
 import ProductThumbnail from '@/components/admin/ProductThumbnail';
 import PriceDisplay from '@/components/PriceDisplay';
@@ -78,12 +79,13 @@ function AdminProductsContent() {
   const [prevUrlSearch, setPrevUrlSearch] = useState<string | null>(urlSearch);
   const [prevUrlStock, setPrevUrlStock] = useState<string | null>(urlStock);
   const [products, setProducts] = useState<Product[]>([]);
+  const [waitlistCounts, setWaitlistCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [search, setSearch] = useState(urlSearch ?? '');
   const [categoryFilter, setCategoryFilter] = useState('all');
-  const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'out' | 'featured'>(initialStockFilter);
+  const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'out' | 'featured' | 'waitlist'>(initialStockFilter);
 
   if (urlSearch !== prevUrlSearch) {
     setPrevUrlSearch(urlSearch);
@@ -201,7 +203,10 @@ function AdminProductsContent() {
           window.location.href = '/login';
           return;
         }
-        const res = await fetch(`${API_URL}/products`, { cache: 'no-store' });
+        const [res, waitlistRes] = await Promise.all([
+          fetch(`${API_URL}/products`, { cache: 'no-store' }),
+          fetch(`${API_URL}/admin/waitlist`, { cache: 'no-store' }).catch(() => null),
+        ]);
         if (!active) return;
 
         if (res.status === 401) {
@@ -214,9 +219,11 @@ function AdminProductsContent() {
         }
 
         const data = await res.json();
+        const waitlistData = waitlistRes && waitlistRes.ok ? await waitlistRes.json().catch(() => null) : null;
         if (!active) return;
         if (res.ok && Array.isArray(data)) {
           setProducts(data);
+          setWaitlistCounts(waitlistData?.countsByProduct ?? {});
           setErrorMessage(null);
         } else {
           setErrorMessage(data?.message || 'Failed to retrieve products from server.');
@@ -331,6 +338,14 @@ function AdminProductsContent() {
       setProducts((prev) =>
         prev.map((p) => (p._id === id ? { ...p, isSoldOut: updated.isSoldOut } : p)),
       );
+      if (!updated.isSoldOut) {
+        fetch(`${API_URL}/admin/waitlist`, { cache: 'no-store' })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (d?.countsByProduct) setWaitlistCounts(d.countsByProduct);
+          })
+          .catch(() => {});
+      }
       showToast(
         'success',
         `"${targetProduct?.name || 'Product'}" marked as ${updated.isSoldOut ? 'Sold Out' : 'Available'}.`,
@@ -428,6 +443,14 @@ function AdminProductsContent() {
       setProducts((prev) =>
         prev.map((p) => (p._id === product._id ? { ...p, stock: updated.stock } : p)),
       );
+      if (previousStock <= 0 && updated.stock > 0) {
+        fetch(`${API_URL}/admin/waitlist`, { cache: 'no-store' })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (d?.countsByProduct) setWaitlistCounts(d.countsByProduct);
+          })
+          .catch(() => {});
+      }
       showToast('success', `"${product.name}" stock updated to ${updated.stock}.`);
     } catch (error) {
       setProducts((prev) =>
@@ -609,13 +632,15 @@ function AdminProductsContent() {
       stockFilter === 'all' ||
       (stockFilter === 'low' && p.stock < 10) ||
       (stockFilter === 'out' && (Boolean(p.isSoldOut) || p.stock <= 0)) ||
-      (stockFilter === 'featured' && Boolean(p.isFeatured));
+      (stockFilter === 'featured' && Boolean(p.isFeatured)) ||
+      (stockFilter === 'waitlist' && (waitlistCounts[p._id] ?? 0) > 0);
     return matchesSearch && matchesCategory && matchesStock;
   });
 
   const lowStockTotal = products.filter((p) => p.stock < 10).length;
   const soldOutTotal = products.filter((p) => Boolean(p.isSoldOut) || p.stock <= 0).length;
   const featuredTotal = products.filter((p) => Boolean(p.isFeatured)).length;
+  const waitlistedTotal = products.filter((p) => (waitlistCounts[p._id] ?? 0) > 0).length;
 
   const stockColorClass = (stock: number) =>
     stock > 10
@@ -765,13 +790,16 @@ function AdminProductsContent() {
           <select
             aria-label="Filter by stock level"
             value={stockFilter}
-            onChange={(e) => setStockFilter(e.target.value as 'all' | 'low' | 'out' | 'featured')}
+            onChange={(e) => setStockFilter(e.target.value as 'all' | 'low' | 'out' | 'featured' | 'waitlist')}
             className="bg-zinc-50/80 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 text-xs font-medium py-2.5 px-4 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40 w-full sm:w-auto text-zinc-700 dark:text-zinc-300"
           >
             <option value="all">All Products ({products.length})</option>
             <option value="featured">Featured Hero ({featuredTotal})</option>
             <option value="low">Low Stock &lt; 10 ({lowStockTotal})</option>
             <option value="out">Sold Out ({soldOutTotal})</option>
+            {waitlistedTotal > 0 && (
+              <option value="waitlist">Has Waitlist ({waitlistedTotal})</option>
+            )}
           </select>
           <select
             aria-label="Filter by category"
@@ -819,7 +847,18 @@ function AdminProductsContent() {
                   badge={product.isSoldOut ? 'Sold Out' : product.badge}
                 />
                 <div className="flex-1 min-w-0">
-                  <h3 className="font-semibold text-zinc-900 dark:text-white truncate text-sm">{product.name}</h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-semibold text-zinc-900 dark:text-white truncate text-sm">{product.name}</h3>
+                    {(waitlistCounts[product._id] ?? 0) > 0 && (
+                      <span
+                        title={`${waitlistCounts[product._id]} shopper(s) waiting for restock`}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-bold shrink-0"
+                      >
+                        <Bell size={10} />
+                        {waitlistCounts[product._id]}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-zinc-500 mt-0.5">
                     {getCategoryName(product.category) || 'Uncategorized'}
                     {product.images?.length > 1 ? ` · ${product.images.length} photos` : ''}
@@ -959,6 +998,15 @@ function AdminProductsContent() {
                             {product.isFeatured && (
                               <span className="px-1.5 py-0.5 rounded bg-[#C5A059]/15 text-[#A8853F] dark:text-[#C5A059] text-[10px] font-bold uppercase tracking-wider">
                                 Hero
+                              </span>
+                            )}
+                            {(waitlistCounts[product._id] ?? 0) > 0 && (
+                              <span
+                                title={`${waitlistCounts[product._id]} shopper(s) waiting to be emailed when restocked`}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-bold uppercase tracking-wider"
+                              >
+                                <Bell size={10} />
+                                {waitlistCounts[product._id]} waiting
                               </span>
                             )}
                             {product.images?.length > 1 && (

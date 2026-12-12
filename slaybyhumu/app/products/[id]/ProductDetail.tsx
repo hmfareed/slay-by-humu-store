@@ -2,7 +2,7 @@
 // page title, link preview and search engine data on the server.
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useSyncExternalStore } from 'react';
 import { useCartStore } from '@/src/store/cartStore';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -10,7 +10,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/src/context/AuthContext';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import BrandLogo from '@/components/BrandLogo';
-import { ShoppingBag, User, Menu, ArrowLeft } from 'lucide-react';
+import { ShoppingBag, User, Menu, ArrowLeft, Bell, CheckCircle2, Loader2 } from 'lucide-react';
 import ImageLoupe from '@/components/ImageLoupe';
 import MagneticButton from '@/components/MagneticButton';
 import ProductReviews from '@/components/ProductReviews';
@@ -20,6 +20,8 @@ import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
 import { getEffectivePrice } from '@/src/lib/pricing';
 import { useCartBump, triggerFlyToCart } from '@/components/CartFlyAnimation';
+
+const emptySubscribe = () => () => {};
 
 interface Product {
   _id: string;
@@ -50,15 +52,53 @@ export default function ProductDetail() {
 
   const [showStickyBar, setShowStickyBar] = useState(false);
   const buyButtonRef = useRef<HTMLDivElement>(null);
+
+  // Back-in-stock waitlist state
+  const [notifyEmail, setNotifyEmail] = useState('');
+  const [notifyEmailEdited, setNotifyEmailEdited] = useState(false);
+  const [notifySubmitting, setNotifySubmitting] = useState(false);
+  const [notifySuccess, setNotifySuccess] = useState('');
+  const [notifyError, setNotifyError] = useState('');
   
   const addToCart = useCartStore((state) => state.addItem);
   const cartCount = useCartStore((state) => state.getTotalItems());
   const isCartBumped = useCartBump();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const displayedNotifyEmail = notifyEmailEdited ? notifyEmail : (notifyEmail || user?.email || '');
+
+  const handleJoinWaitlist = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!product || notifySubmitting) return;
+    const email = displayedNotifyEmail.trim();
+    if (!email) {
+      setNotifyError('Please enter your email address.');
+      return;
+    }
+
+    setNotifySubmitting(true);
+    setNotifyError('');
+    try {
+      const res = await fetch(`${API_URL}/products/${product._id}/notify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotifyError(data.message || 'Could not join the waitlist right now.');
+        return;
+      }
+      setNotifySuccess(
+        data.message || "You're on the waitlist! We'll email you as soon as this piece is restocked.",
+      );
+      showNotification('Added to restock waitlist', 'success');
+    } catch {
+      setNotifyError('Network error. Please try again.');
+    } finally {
+      setNotifySubmitting(false);
+    }
+  };
 
   const currentPrice = product ? getEffectivePrice(product) : 0;
   const isSoldOut = Boolean(product?.isSoldOut || (product?.stock !== undefined && product.stock <= 0));
@@ -85,7 +125,7 @@ export default function ProductDetail() {
           };
           
           // Remove if already exists to put it at the top
-          const filteredRecent = recent.filter((p: any) => p._id !== data._id);
+          const filteredRecent = recent.filter((p: { _id?: string }) => p._id !== data._id);
           filteredRecent.unshift(productSummary);
           
           // Keep only last 12
@@ -97,8 +137,8 @@ export default function ProductDetail() {
         } catch (e) {
           console.error('Failed to save recently viewed', e);
         }
-      } catch (err: any) {
-        setError(err.message);
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : 'Failed to load product');
       } finally {
         setLoading(false);
       }
@@ -352,14 +392,68 @@ export default function ProductDetail() {
             </div>
           </div>
 
-          <div ref={buyButtonRef} className="flex gap-4 font-sans mt-auto border-t border-brand-text/10 pt-8">
+          <div ref={buyButtonRef} className="flex flex-col gap-4 font-sans mt-auto border-t border-brand-text/10 pt-8">
             {isSoldOut ? (
-              <button
-                disabled
-                className="w-full py-5 rounded-2xl bg-zinc-800/80 text-zinc-400 border border-white/5 text-xs uppercase tracking-widest font-semibold cursor-not-allowed shadow-none"
-              >
-                Sold Out — Currently Unavailable
-              </button>
+              <div className="w-full rounded-2xl bg-brand-panel border border-brand-accent/25 p-5 sm:p-6 space-y-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-brand-accent/15 text-brand-accent flex items-center justify-center shrink-0 mt-0.5">
+                    <Bell className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-brand-text">
+                      Sold Out — Get Notified First
+                    </p>
+                    <p className="text-xs text-brand-muted mt-0.5 leading-relaxed">
+                      Leave your email and we&apos;ll send you an alert the moment this piece is back in stock.
+                    </p>
+                  </div>
+                </div>
+
+                {notifySuccess ? (
+                  <div
+                    role="status"
+                    className="flex items-start gap-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-300"
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{notifySuccess}</span>
+                  </div>
+                ) : (
+                  <form onSubmit={handleJoinWaitlist} className="space-y-2.5">
+                    <div className="flex flex-col sm:flex-row gap-2.5">
+                      <input
+                        type="email"
+                        required
+                        value={displayedNotifyEmail}
+                        onChange={(e) => {
+                          setNotifyEmailEdited(true);
+                          setNotifyEmail(e.target.value);
+                          if (notifyError) setNotifyError('');
+                        }}
+                        placeholder="you@example.com"
+                        aria-label="Email address for restock alert"
+                        className="flex-1 min-w-0 px-4 py-3 rounded-xl bg-brand-bg border border-brand-text/15 text-sm text-brand-text placeholder:text-brand-muted/70 focus:outline-none focus:border-brand-accent"
+                      />
+                      <button
+                        type="submit"
+                        disabled={notifySubmitting}
+                        className="btn-gold px-6 py-3 rounded-xl text-xs uppercase tracking-widest font-semibold inline-flex items-center justify-center gap-2 shrink-0 disabled:opacity-60"
+                      >
+                        {notifySubmitting ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Bell className="w-3.5 h-3.5" />
+                        )}
+                        {notifySubmitting ? 'Saving...' : 'Notify Me'}
+                      </button>
+                    </div>
+                    {notifyError && (
+                      <p role="alert" className="text-xs text-rose-500 font-medium">
+                        {notifyError}
+                      </p>
+                    )}
+                  </form>
+                )}
+              </div>
             ) : (
               <MagneticButton className="flex-1 w-full block">
                 <button
@@ -403,10 +497,12 @@ export default function ProductDetail() {
 
             {isSoldOut ? (
               <button
-                disabled
-                className="py-2.5 px-5 rounded-full text-[11px] font-sans font-semibold tracking-wider whitespace-nowrap bg-zinc-800 text-zinc-400 border border-white/5 cursor-not-allowed flex-shrink-0"
+                type="button"
+                onClick={() => buyButtonRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                className="btn-gold py-2.5 px-5 rounded-full text-[11px] font-sans font-semibold tracking-wider whitespace-nowrap shadow-md flex-shrink-0 inline-flex items-center gap-1.5"
               >
-                Sold Out
+                <Bell className="w-3.5 h-3.5" />
+                {notifySuccess ? 'On Waitlist' : 'Notify Me'}
               </button>
             ) : (
               <button

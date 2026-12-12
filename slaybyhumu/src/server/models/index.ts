@@ -10,4 +10,5 @@ export * from './Review';
 export * from './Notification';
 export * from './StoreSettings';
 export * from './ErrorEvent';
+export * from './RestockAlert';
 export * from './Coupon';
