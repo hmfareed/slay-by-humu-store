@@ -7,6 +7,7 @@ export interface IReview {
   rating: number;
   comment: string;
   images: string[];
+  verifiedPurchase: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -18,6 +19,7 @@ const reviewSchema = new Schema<IReview>(
     rating: { type: Number, required: true, min: 1, max: 5 },
     comment: { type: String, required: true },
     images: [{ type: String }], // Cloudinary URLs
+    verifiedPurchase: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

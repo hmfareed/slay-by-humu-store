@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { call, createUser, fakeImage, form } from './helpers';
+import { Order } from '@/src/server/models';
 import * as products from '@/app/api/products/route';
 import * as productById from '@/app/api/products/[id]/route';
 import * as toggleSoldOut from '@/app/api/products/[id]/toggle-sold-out/route';
@@ -168,7 +169,25 @@ describe('products', () => {
 });
 
 describe('reviews', () => {
-  it('validates, stores one review per customer and updates the rating', async () => {
+  const createOrderForUser = async (
+    userId: string,
+    productId: string,
+    overrides: Partial<{ paymentStatus: 'unpaid' | 'paid' | 'refunded'; status: 'pending' | 'processing' | 'delivered' | 'cancelled' }> = {},
+  ) =>
+    Order.create({
+      user: userId,
+      items: [{ product: productId, quantity: 1, price: 100 }],
+      totalAmount: 100,
+      processingFee: 0,
+      chargedAmount: 100,
+      status: overrides.status ?? 'processing',
+      paymentStatus: overrides.paymentStatus ?? 'paid',
+      paymentMethod: 'Paystack',
+      shippingAddress: { address: '12 Oxford St', city: 'Accra', region: 'Greater Accra', country: 'Ghana' },
+      isGuest: false,
+    });
+
+  it('requires a paid non-cancelled purchase, stores one verified review per customer, and updates the rating', async () => {
     const product = await createProduct({ name: 'Reviewed', price: '100' });
     const productId = product.data._id;
     const review = (token: string, rating: string, comment: string, extra: Record<string, Blob> = {}) =>
@@ -178,20 +197,64 @@ describe('reviews', () => {
         params: { productId },
       });
 
+    // Basic input validation still runs first
     expect((await review(customer.token, '6', 'Too high')).status).toBe(400);
     expect((await review(customer.token, '4', '   ')).status).toBe(400);
 
+    // Non-buyer is rejected with 403
+    const nonBuyer = await review(customer.token, '5', 'Never bought it');
+    expect(nonBuyer.status).toBe(403);
+    expect(nonBuyer.data.message).toMatch(/purchased/i);
+
+    // Unpaid order does NOT unlock reviewing
+    await createOrderForUser(customer.id, productId, { paymentStatus: 'unpaid', status: 'pending' });
+    expect((await review(customer.token, '5', 'Still unpaid')).status).toBe(403);
+
+    // Cancelled paid order does NOT unlock reviewing
+    await createOrderForUser(customer.id, productId, { paymentStatus: 'paid', status: 'cancelled' });
+    expect((await review(customer.token, '5', 'Order was cancelled')).status).toBe(403);
+
+    // Meta endpoint reflects ineligibility before purchase
+    const metaBefore = await call(reviews.GET, 'GET', `/api/reviews/${productId}?includeMeta=1`, {
+      token: customer.token,
+      params: { productId },
+    });
+    expect(metaBefore.status).toBe(200);
+    expect(metaBefore.data.eligibility).toEqual({
+      canReview: false,
+      hasPurchased: false,
+      alreadyReviewed: false,
+    });
+
+    // Paid non-cancelled order unlocks verified review
+    await createOrderForUser(customer.id, productId, { paymentStatus: 'paid', status: 'delivered' });
+
+    const metaEligible = await call(reviews.GET, 'GET', `/api/reviews/${productId}?includeMeta=1`, {
+      token: customer.token,
+      params: { productId },
+    });
+    expect(metaEligible.data.eligibility).toEqual({
+      canReview: true,
+      hasPurchased: true,
+      alreadyReviewed: false,
+    });
+
     const first = await review(customer.token, '4', 'Lovely', { images: fakeImage('r.jpg') });
     expect(first.status).toBe(201);
+    expect(first.data.verifiedPurchase).toBe(true);
     expect(first.data.images).toEqual(['https://res.cloudinary.com/test/r.jpg']);
     expect((await review(customer.token, '5', 'Again')).status).toBe(400);
 
     const other = await createUser();
-    await review(other.token, '2', 'Meh');
+    await createOrderForUser(other.id, productId, { paymentStatus: 'paid', status: 'processing' });
+    const second = await review(other.token, '2', 'Meh');
+    expect(second.status).toBe(201);
+    expect(second.data.verifiedPurchase).toBe(true);
 
     const listed = await call(reviews.GET, 'GET', `/api/reviews/${productId}`, { params: { productId } });
     expect(listed.data).toHaveLength(2);
     expect(listed.data[0].user.name).toEqual(expect.any(String));
+    expect(listed.data[0].verifiedPurchase).toBe(true);
 
     const updated = await call(productById.GET, 'GET', `/api/products/${productId}`, { params: { id: productId } });
     expect(updated.data).toMatchObject({ numReviews: 2, averageRating: 3 });

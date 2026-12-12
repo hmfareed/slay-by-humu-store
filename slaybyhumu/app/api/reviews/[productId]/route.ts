@@ -1,20 +1,60 @@
 import { handler, json, fail, readForm, isObjectId } from '@/src/server/http';
-import { requireUser } from '@/src/server/auth';
+import { optionalUser, requireUser } from '@/src/server/auth';
 import { uploadImages } from '@/src/server/cloudinary';
-import { Product, Review } from '@/src/server/models';
+import { Order, Product, Review } from '@/src/server/models';
 import { refreshProductRating } from '@/src/server/reviews';
 
 const MAX_COMMENT_LENGTH = 2000;
 
 type Params = { productId: string };
 
-// GET /api/reviews/:productId — reviews for a product
-export const GET = handler<Params>(async (_req, { productId }) => {
+async function hasVerifiedPurchase(userId: string, productId: string): Promise<boolean> {
+  const match = await Order.exists({
+    user: userId,
+    paymentStatus: 'paid',
+    status: { $ne: 'cancelled' },
+    'items.product': productId,
+  });
+  return Boolean(match);
+}
+
+// GET /api/reviews/:productId — reviews for a product (pass ?includeMeta=1 for viewer review eligibility)
+export const GET = handler<Params>(async (req, { productId }) => {
   if (!isObjectId(productId)) return fail(400, 'Invalid product');
   const reviews = await Review.find({ product: productId })
     .populate('user', 'name avatar')
     .sort({ createdAt: -1 });
-  return json(reviews);
+
+  const includeMeta = new URL(req.url).searchParams.get('includeMeta') === '1';
+  if (!includeMeta) {
+    return json(reviews);
+  }
+
+  const user = await optionalUser(req);
+  if (!user) {
+    return json({
+      reviews,
+      eligibility: {
+        canReview: false,
+        hasPurchased: false,
+        alreadyReviewed: false,
+      },
+    });
+  }
+
+  const [hasPurchased, alreadyReviewed] = await Promise.all([
+    hasVerifiedPurchase(user.id, productId),
+    Review.exists({ product: productId, user: user.id }).then(Boolean),
+  ]);
+
+  return json({
+    reviews,
+    eligibility: {
+      canReview: hasPurchased && !alreadyReviewed,
+      hasPurchased,
+      alreadyReviewed,
+    },
+  });
 });
 
 // POST /api/reviews/:productId — review a product (multipart, up to 3 "images")
@@ -42,9 +82,21 @@ export const POST = handler<Params>(async (req, { productId }) => {
   const alreadyReviewed = await Review.findOne({ product: productId, user: user.id });
   if (alreadyReviewed) return fail(400, 'You have already reviewed this product');
 
+  const purchased = await hasVerifiedPurchase(user.id, productId);
+  if (!purchased) {
+    return fail(403, 'Only customers who have purchased this piece can leave a review.');
+  }
+
   try {
     const images = await uploadImages(files, { folder: 'reviews' });
-    const review = await Review.create({ product: productId, user: user.id, rating, comment, images });
+    const review = await Review.create({
+      product: productId,
+      user: user.id,
+      rating,
+      comment,
+      images,
+      verifiedPurchase: true,
+    });
     await refreshProductRating(productId);
     return json(review, 201);
   } catch (error) {

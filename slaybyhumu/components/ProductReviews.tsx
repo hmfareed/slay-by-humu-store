@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { API_URL } from '@/src/lib/api';
 import { compressImages, fitsUploadLimit, TOO_LARGE_MESSAGE } from '@/src/lib/compressImage';
 import { useAuth } from '@/src/context/AuthContext';
 import { useNotification } from '@/src/context/NotificationContext';
-import { Star, Upload, X, Loader2, Image as ImageIcon } from 'lucide-react';
+import { Star, Upload, X, Loader2, Image as ImageIcon, BadgeCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 
@@ -14,6 +14,7 @@ interface Review {
   rating: number;
   comment: string;
   images: string[];
+  verifiedPurchase?: boolean;
   user: {
     _id: string;
     name: string;
@@ -22,10 +23,21 @@ interface Review {
   createdAt: string;
 }
 
+interface ReviewEligibility {
+  canReview: boolean;
+  hasPurchased: boolean;
+  alreadyReviewed: boolean;
+}
+
 export default function ProductReviews({ productId }: { productId: string }) {
   const { isLoggedIn, user } = useAuth();
   const { showNotification } = useNotification();
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [eligibility, setEligibility] = useState<ReviewEligibility>({
+    canReview: false,
+    hasPurchased: false,
+    alreadyReviewed: false,
+  });
   const [loading, setLoading] = useState(true);
   
   // Form state
@@ -37,23 +49,53 @@ export default function ProductReviews({ productId }: { productId: string }) {
   const [showForm, setShowForm] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    fetchReviews();
-  }, [productId]);
-
-  const fetchReviews = async () => {
+  const fetchReviews = useCallback(async () => {
     try {
-      const res = await fetch(`${API_URL}/reviews/${productId}`);
+      const res = await fetch(`${API_URL}/reviews/${productId}?includeMeta=1`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        setReviews(data);
+        if (Array.isArray(data)) {
+          setReviews(data);
+        } else {
+          setReviews(Array.isArray(data.reviews) ? data.reviews : []);
+          if (data.eligibility) {
+            setEligibility(data.eligibility);
+          }
+        }
       }
     } catch (error) {
       console.error('Failed to fetch reviews:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [productId]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch(`${API_URL}/reviews/${productId}?includeMeta=1`, { cache: 'no-store' });
+        if (!active || !res.ok) return;
+        const data = await res.json();
+        if (!active) return;
+        if (Array.isArray(data)) {
+          setReviews(data);
+        } else {
+          setReviews(Array.isArray(data.reviews) ? data.reviews : []);
+          if (data.eligibility) {
+            setEligibility(data.eligibility);
+          }
+        }
+      } catch (error) {
+        if (active) console.error('Failed to fetch reviews:', error);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [productId, user?._id]);
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return;
@@ -153,13 +195,20 @@ export default function ProductReviews({ productId }: { productId: string }) {
           </div>
         </div>
 
-        {isLoggedIn && !reviews.some(r => r.user?._id === user?._id) && (
+        {isLoggedIn && eligibility.canReview && !reviews.some(r => r.user?._id === user?._id) && (
           <button 
             onClick={() => setShowForm(!showForm)}
             className="btn-secondary whitespace-nowrap"
           >
             {showForm ? 'Cancel Review' : 'Write a Review'}
           </button>
+        )}
+
+        {isLoggedIn && !loading && !eligibility.canReview && !eligibility.alreadyReviewed && !reviews.some(r => r.user?._id === user?._id) && (
+          <span className="inline-flex items-center gap-1.5 text-xs text-brand-muted font-sans bg-brand-panel px-3.5 py-2 rounded-full border border-brand-text/10">
+            <BadgeCheck className="w-4 h-4 text-brand-accent shrink-0" aria-hidden="true" />
+            Verified buyers can leave a review after purchasing this piece
+          </span>
         )}
       </div>
 
@@ -272,7 +321,15 @@ export default function ProductReviews({ productId }: { productId: string }) {
                     )}
                   </div>
                   <div>
-                    <h4 className="font-sans font-bold text-base">{review.user?.name || 'Anonymous User'}</h4>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="font-sans font-bold text-base">{review.user?.name || 'Anonymous User'}</h4>
+                      {review.verifiedPurchase && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-brand-accent/15 text-brand-accent border border-brand-accent/30">
+                          <BadgeCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          Verified Buyer
+                        </span>
+                      )}
+                    </div>
                     <span className="text-brand-muted text-xs font-sans">
                       {new Date(review.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
                     </span>
