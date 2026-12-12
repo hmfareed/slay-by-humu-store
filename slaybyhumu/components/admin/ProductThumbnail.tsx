@@ -102,6 +102,7 @@ export default function ProductThumbnail({
         <div className="absolute inset-0 bg-zinc-200 dark:bg-zinc-800 animate-pulse z-0" />
       )}
 
+      {/* eslint-disable-next-line @next/next/no-img-element -- src is a /_next/image optimizer URL that falls back to the raw URL on error; needs native onError/complete handling */}
       <img
         src={activeUrl}
         alt={name}

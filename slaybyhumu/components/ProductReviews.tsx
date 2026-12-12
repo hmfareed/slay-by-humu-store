@@ -165,7 +165,7 @@ export default function ProductReviews({ productId }: { productId: string }) {
         const errorData = await res.json();
         showNotification(errorData.message || 'Failed to submit review', 'error');
       }
-    } catch (error) {
+    } catch {
       showNotification('Network error occurred', 'error');
     } finally {
       setSubmitting(false);
@@ -255,6 +255,7 @@ export default function ProductReviews({ productId }: { productId: string }) {
               <div className="flex flex-wrap gap-4">
                 {previews.map((preview, idx) => (
                   <div key={idx} className="relative w-24 h-24 rounded-xl border border-brand-text/10 overflow-hidden group">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- blob: object URL preview of a local upload */}
                     <img src={preview} alt="upload preview" className="w-full h-full object-cover" />
                     <button 
                       type="button"
@@ -313,6 +314,7 @@ export default function ProductReviews({ productId }: { productId: string }) {
                 <div className="flex items-center gap-4">
                   <div className="w-12 h-12 rounded-full bg-brand-text/5 overflow-hidden flex-shrink-0">
                     {review.user?.avatar ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- stored avatar URL is not guaranteed to be on an images.remotePatterns host; matches the other avatar imgs
                       <img src={review.user.avatar} alt={review.user.name} className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-brand-text font-serif font-bold text-lg">
@@ -353,6 +355,7 @@ export default function ProductReviews({ productId }: { productId: string }) {
                 <div className="flex gap-3 overflow-x-auto pb-2 custom-scrollbar">
                   {review.images.map((img, idx) => (
                     <div key={idx} className="w-24 h-24 rounded-xl overflow-hidden flex-shrink-0 border border-brand-text/10">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- src is already a /_next/image optimizer URL from getOptimizedImageUrl */}
                       <img src={getOptimizedImageUrl(img, 256)} alt={`Review photo ${idx + 1}`} className="w-full h-full object-cover" />
                     </div>
                   ))}

@@ -125,7 +125,7 @@ export default function LoginPage() {
       } else {
         showNotification(data.message || 'Something went wrong', 'error');
       }
-    } catch (error) {
+    } catch {
       showNotification('Network error. Make sure backend is running.', 'error');
     } finally {
       setLoading(false);

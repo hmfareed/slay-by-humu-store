@@ -1,10 +1,11 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState } from 'react';
+import { useMounted } from '@/src/lib/useMounted';
 
 type Language = 'en' | 'fr' | 'sw' | 'pt';
 
-const translations = {
+const translations: Record<Language, Record<string, string>> = {
   en: {
     'settings.title': 'Settings',
     'settings.darkMode': 'Dark Mode',
@@ -60,16 +61,14 @@ interface LanguageContextType {
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [language, setLanguageState] = useState<Language>('en');
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    const saved = localStorage.getItem('app_lang') as Language;
-    if (saved && translations[saved]) {
-      setLanguageState(saved);
-    }
-    setMounted(true);
-  }, []);
+  // Saved language is read once on the client; until hydration completes
+  // (`mounted` false) we render 'en' so server and client markup match.
+  const [language, setLanguageState] = useState<Language>(() => {
+    if (typeof window === 'undefined') return 'en';
+    const saved = localStorage.getItem('app_lang') as Language | null;
+    return saved && translations[saved] ? saved : 'en';
+  });
+  const mounted = useMounted();
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
@@ -80,7 +79,6 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
   const t = (key: string) => {
     const currentLang = mounted ? language : 'en';
-    // @ts-ignore
     return translations[currentLang][key] || translations['en'][key] || key;
   };
 

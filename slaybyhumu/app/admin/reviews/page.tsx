@@ -469,6 +469,7 @@ function AdminReviewsContent() {
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div className="w-8 h-8 rounded-full flex items-center justify-center font-serif font-bold text-xs text-[#C5A059] bg-zinc-900 dark:bg-zinc-800 border border-[#C5A059]/30 overflow-hidden flex-shrink-0">
                           {review.user?.avatar ? (
+                            // eslint-disable-next-line @next/next/no-img-element -- stored avatar URL is not guaranteed to be on an images.remotePatterns host; matches the other avatar imgs
                             <img
                               src={review.user.avatar}
                               alt=""
@@ -543,6 +544,7 @@ function AdminReviewsContent() {
                             className="w-16 h-16 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 hover:border-[#C5A059] transition-colors focus:outline-none focus:ring-2 focus:ring-[#C5A059]/50"
                             title="View full photo"
                           >
+                            {/* eslint-disable-next-line @next/next/no-img-element -- src is already a /_next/image optimizer URL from getOptimizedImageUrl */}
                             <img
                               src={getOptimizedImageUrl(img, 256)}
                               alt={`Review photo ${idx + 1}`}
@@ -678,6 +680,7 @@ function AdminReviewsContent() {
               >
                 <X size={18} />
               </button>
+              {/* eslint-disable-next-line @next/next/no-img-element -- lightbox sizes to the photo's intrinsic dimensions (max-w/max-h); next/image needs fixed dimensions */}
               <img
                 src={previewImage}
                 alt="Customer review photo"

@@ -1,5 +1,5 @@
 import { Order, type IOrder } from './models';
-import type { HydratedDocument } from 'mongoose';
+import type { HydratedDocument, Types } from 'mongoose';
 import { createNotification } from './notifications';
 import { sendNewOrderAdminEmail, sendOrderConfirmationEmail, sendOrderRefundedEmail } from './email';
 import { syncOrderStock } from './stock';
@@ -65,42 +65,60 @@ export async function markOrderPaid(
     return 'underpaid';
   }
 
-  // The webhook and the verify call often arrive together for one payment.
-  // Only the request that flips the order to paid goes on, so the customer is
-  // notified once and stock is taken once.
+  // The webhook and the verify call often arrive together for one payment, so
+  // the order is flipped to paid in one atomic step that only one request wins.
+  // The same step moves pending → processing; a cancelled order stays cancelled
+  // (paid + cancelled tells the admin a refund is owed) instead of being revived.
+  // It also marks the confirmation messages as owed (see sendPaymentConfirmation).
   const claimed = await Order.findOneAndUpdate(
     { _id: order._id, paymentStatus: { $ne: 'paid' } },
-    { $set: { paymentStatus: 'paid' } },
+    [
+      {
+        $set: {
+          paymentStatus: 'paid',
+          status: { $cond: [{ $eq: ['$status', 'pending'] }, 'processing', '$status'] },
+          paymentConfirmationPending: true,
+        },
+      },
+    ],
     { new: true },
   );
-  if (!claimed) {
-    order.paymentStatus = 'paid';
-    return 'already-paid';
-  }
 
-  // Move pending → processing. A cancelled order stays cancelled (paid +
-  // cancelled tells the admin a refund is owed) instead of being revived.
-  const moved = await Order.findOneAndUpdate(
-    { _id: order._id, status: 'pending' },
-    { $set: { status: 'processing' } },
-    { new: true },
-  );
-  // Keep the caller's copy in step for its response
-  order.paymentStatus = 'paid';
-  order.status = (moved ?? claimed).status;
-
+  // Everything after the claim is safe to repeat, and runs for an order that is
+  // already paid too. If a step fails, the error reaches the webhook, which
+  // answers 500 so Paystack retries, and the retry finishes what was left.
   await syncOrderStock(order._id);
+  await sendPaymentConfirmation(order._id, amountInPesewas);
 
-  // Guest orders have no account to notify in-app, but both guests and signed-in
-  // customers receive an email receipt when they provided an email address.
-  if (order.user) {
-    await createNotification(order.user, 'Payment Confirmed ✅', paymentConfirmedMessage(amountInPesewas), 'order');
+  // Keep the caller's copy in step for its response
+  const current = claimed ?? (await Order.findById(order._id).select('status paymentStatus').lean());
+  order.paymentStatus = 'paid';
+  if (current) order.status = current.status;
+  return claimed ? 'paid' : 'already-paid';
+}
+
+// Tells the customer and the admins that a payment arrived, once per payment.
+// The flag is claimed before sending, so concurrent requests can't both send;
+// if sending throws, it is put back so the next retry sends instead.
+async function sendPaymentConfirmation(orderId: Types.ObjectId, amountInPesewas: number) {
+  const owed = await Order.findOneAndUpdate(
+    { _id: orderId, paymentConfirmationPending: true },
+    { $set: { paymentConfirmationPending: false } },
+    { new: true },
+  ).select('user');
+  if (!owed) return;
+
+  try {
+    // Guest orders have no account to notify in-app, but both guests and signed-in
+    // customers receive an email receipt when they provided an email address.
+    if (owed.user) {
+      await createNotification(owed.user, 'Payment Confirmed ✅', paymentConfirmedMessage(amountInPesewas), 'order');
+    }
+    await Promise.all([sendOrderConfirmationEmail(orderId), sendNewOrderAdminEmail(orderId)]);
+  } catch (error) {
+    await Order.updateOne({ _id: orderId }, { $set: { paymentConfirmationPending: true } });
+    throw error;
   }
-  await Promise.all([
-    sendOrderConfirmationEmail(order._id),
-    sendNewOrderAdminEmail(order._id),
-  ]);
-  return 'paid';
 }
 
 export async function markOrderRefunded(orderId: string) {

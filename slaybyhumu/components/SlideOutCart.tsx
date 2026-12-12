@@ -2,7 +2,6 @@
 
 import { useCartStore } from '@/src/store/cartStore';
 import { X, ShoppingBag, Minus, Plus, Trash2 } from 'lucide-react';
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useNotification } from '@/src/context/NotificationContext';
@@ -11,6 +10,7 @@ import { DEFAULT_CLOSED_MESSAGE, formatDeliveryFeeSummary, getFreeDeliveryProgre
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
 import FreeDeliveryProgress from '@/components/FreeDeliveryProgress';
+import { useMounted } from '@/src/lib/useMounted';
 
 export default function SlideOutCart() {
   const items = useCartStore((state) => state.items);
@@ -22,14 +22,12 @@ export default function SlideOutCart() {
   const deliverySummary = formatDeliveryFeeSummary(storeSettings.deliveryRegions);
   const isStoreClosed = !storeSettings.storeOpen;
   
-  const [mounted, setMounted] = useState(false);
+  const mounted = useMounted();
   const router = useRouter();
 
   const [localOpen, setLocalOpen] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
-    
     const handleOpen = () => setLocalOpen(true);
     window.addEventListener('open-mini-cart', handleOpen);
     
@@ -92,6 +90,7 @@ export default function SlideOutCart() {
                   >
                     <div className="w-24 h-32 bg-brand-bg relative overflow-hidden rounded-xl border border-brand-text/5 flex-shrink-0">
                       {item.product.images?.[0] ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- src is already a /_next/image optimizer URL from getOptimizedImageUrl
                         <img src={getOptimizedImageUrl(item.product.images[0], 256)} alt={item.product.name} className="w-full h-full object-cover mix-blend-multiply dark:mix-blend-normal" />
                       ) : null}
                     </div>

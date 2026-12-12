@@ -77,6 +77,9 @@ export interface IOrder {
   // Paid, but at least one line could not be taken from stock because it sold
   // out between checkout and payment. An admin has to restock or refund.
   stockShortfall?: boolean;
+  // Set when Paystack confirms payment and cleared once the customer and admins
+  // have been told, so a retried webhook finishes the job without repeating it.
+  paymentConfirmationPending?: boolean;
   // Courier/rider details entered by an admin when dispatching the order
   fulfillment?: IOrderFulfillment;
   // Private internal staff notes (never exposed to customers; select: false)
@@ -132,6 +135,7 @@ const orderSchema = new Schema<IOrder>(
     accessTokenHash: { type: String, select: false, index: true },
     stockTracked: { type: Boolean, default: false },
     stockShortfall: { type: Boolean, default: false },
+    paymentConfirmationPending: { type: Boolean },
     fulfillment: {
       courierName: { type: String, trim: true, default: '' },
       courierPhone: { type: String, trim: true, default: '' },

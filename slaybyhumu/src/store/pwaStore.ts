@@ -1,15 +1,21 @@
 import { create } from 'zustand';
 
+/** Chromium's `beforeinstallprompt` event (not yet in lib.dom). */
+export interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
 export type PWAPlatform = 'android' | 'ios' | 'macos-safari' | 'desktop-chromium' | 'other';
 
 interface PWAStore {
   isInstallable: boolean;
   isInstalled: boolean;
-  deferredPrompt: any | null;
+  deferredPrompt: BeforeInstallPromptEvent | null;
   platform: PWAPlatform;
   isModalOpen: boolean;
   isBannerDismissed: boolean;
-  setDeferredPrompt: (prompt: any) => void;
+  setDeferredPrompt: (prompt: BeforeInstallPromptEvent | null) => void;
   setIsInstalled: (installed: boolean) => void;
   setPlatform: (platform: PWAPlatform) => void;
   openModal: () => void;

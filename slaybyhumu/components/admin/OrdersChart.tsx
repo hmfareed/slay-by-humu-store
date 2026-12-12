@@ -35,7 +35,7 @@ export default function OrdersChart({ data }: { data: OrdersData[] }) {
             color: '#fff',
             boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.5)'
           }}
-          formatter={(value: any) => [`${value} orders`, 'Orders']}
+          formatter={(value) => [`${value} orders`, 'Orders']}
           itemStyle={{ color: '#C5A059', fontFamily: 'monospace' }}
           labelStyle={{ color: '#a1a1aa', fontSize: '12px', marginBottom: '4px' }}
         />

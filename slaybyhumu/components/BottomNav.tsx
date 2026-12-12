@@ -6,7 +6,7 @@ import { Home, LayoutGrid, ShoppingBag, Heart, UserCircle } from 'lucide-react';
 import { useCartStore } from '@/src/store/cartStore';
 import { useWishlistStore } from '@/src/store/wishlistStore';
 import { useCartBump } from '@/components/CartFlyAnimation';
-import { useEffect, useState } from 'react';
+import { useMounted } from '@/src/lib/useMounted';
 
 const tabs = [
   { href: '/', label: 'Home', icon: Home },
@@ -21,9 +21,7 @@ export default function BottomNav() {
   const cartCount = useCartStore((s) => s.getTotalItems());
   const wishlistCount = useWishlistStore((s) => s.items.length);
   const isCartBumped = useCartBump();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => setMounted(true), []);
+  const mounted = useMounted();
 
   // Hide on desktop
   // Hide on checkout and admin

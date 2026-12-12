@@ -24,6 +24,7 @@ export default function ImageLoupe({ src, alt }: { src: string; alt: string; }) 
       onPointerMove={handlePointerMove}
     >
       {/* Base Image */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- src is already a /_next/image optimizer URL from getOptimizedImageUrl, reused as the loupe background */}
       <img src={optimizedSrc} alt={alt} className="w-full h-full object-cover mix-blend-multiply dark:mix-blend-normal" />
       
       {/* Magnifier overlay */}

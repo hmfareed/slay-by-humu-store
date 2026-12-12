@@ -40,7 +40,7 @@ export default function RevenueChart({ data }: { data: RevenueData[] }) {
             color: '#fff',
             boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.5)'
           }}
-          formatter={(value: any) => [`₵${Number(value).toLocaleString()}`, 'Revenue']}
+          formatter={(value) => [`₵${Number(value).toLocaleString()}`, 'Revenue']}
           itemStyle={{ color: '#C5A059', fontFamily: 'monospace' }}
           labelStyle={{ color: '#a1a1aa', fontSize: '12px', marginBottom: '4px' }}
         />

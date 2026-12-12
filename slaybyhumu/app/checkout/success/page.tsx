@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, Suspense } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { CheckCircle2, XCircle, Loader2, Receipt } from 'lucide-react';
 import { API_URL } from '@/src/lib/api';
@@ -14,11 +14,13 @@ import { motion } from 'framer-motion';
 
 function PaymentSuccessContent() {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const reference = searchParams.get('reference') || searchParams.get('trxref');
 
-  const [status, setStatus] = useState<'verifying' | 'success' | 'failed'>('verifying');
-  const [message, setMessage] = useState('');
+  const [verifyStatus, setStatus] = useState<'verifying' | 'success' | 'failed'>('verifying');
+  const [verifyMessage, setMessage] = useState('');
+  // Without a reference there is nothing to verify
+  const status = reference ? verifyStatus : 'failed';
+  const message = reference ? verifyMessage : 'No payment reference found.';
   const [orderId, setOrderId] = useState('');
   const [orderNumber, setOrderNumber] = useState('');
   const [guestToken, setGuestToken] = useState('');
@@ -28,11 +30,7 @@ function PaymentSuccessContent() {
   const { settings } = useStoreSettings();
 
   useEffect(() => {
-    if (!reference) {
-      setStatus('failed');
-      setMessage('No payment reference found.');
-      return;
-    }
+    if (!reference) return;
 
     const verify = async () => {
       try {
@@ -95,7 +93,7 @@ function PaymentSuccessContent() {
           setStatus('failed');
           setMessage(data.message || 'Payment verification failed.');
         }
-      } catch (err) {
+      } catch {
         setStatus('failed');
         setMessage('Network error while verifying payment.');
       }

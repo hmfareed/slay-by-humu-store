@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { usePWAStore, PWAPlatform } from '@/src/store/pwaStore';
+import { usePWAStore, PWAPlatform, type BeforeInstallPromptEvent } from '@/src/store/pwaStore';
 import { useNotification } from '@/src/context/NotificationContext';
 
 export default function PWARegistration() {
@@ -65,7 +65,7 @@ export default function PWARegistration() {
     // 4. Capture beforeinstallprompt event (Android / Chromium)
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
-      setDeferredPrompt(e);
+      setDeferredPrompt(e as BeforeInstallPromptEvent);
     };
 
     // 5. Capture appinstalled event

@@ -27,31 +27,31 @@ export default function NotificationsPage() {
   const setUnreadCount = useNotificationStore((s) => s.setUnreadCount);
 
   useEffect(() => {
+    const fetchNotifications = async () => {
+      try {
+        const res = await fetch(`${API_URL}/notifications`);
+        if (res.ok) {
+          const data = await res.json();
+          setNotifications(data);
+        }
+      } catch (error) {
+        console.error('Failed to fetch notifications', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     if (isLoggedIn) fetchNotifications();
 
     // Listen for real-time notifications
-    const handleNewNotification = (e: any) => {
-      const newNotif = e.detail;
+    const handleNewNotification = (e: Event) => {
+      const newNotif = (e as CustomEvent<Notification>).detail;
       setNotifications(prev => [newNotif, ...prev]);
     };
 
     window.addEventListener('new_notification', handleNewNotification);
     return () => window.removeEventListener('new_notification', handleNewNotification);
   }, [isLoggedIn]);
-
-  const fetchNotifications = async () => {
-    try {
-      const res = await fetch(`${API_URL}/notifications`);
-      if (res.ok) {
-        const data = await res.json();
-        setNotifications(data);
-      }
-    } catch (error) {
-      console.error('Failed to fetch notifications', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const markAsRead = async (id: string, currentlyRead: boolean) => {
     if (currentlyRead) return;
@@ -113,7 +113,7 @@ export default function NotificationsPage() {
             <div className="w-16 h-16 mx-auto rounded-full bg-brand-text/5 flex items-center justify-center mb-4">
               <Bell className="w-8 h-8 text-brand-muted" strokeWidth={1.5} />
             </div>
-            <h2 className="text-xl font-serif font-bold tracking-tight mb-2">You're all caught up!</h2>
+            <h2 className="text-xl font-serif font-bold tracking-tight mb-2">You&apos;re all caught up!</h2>
             <p className="text-brand-muted text-sm font-sans mb-6">There are no new notifications right now.</p>
           </div>
         ) : (

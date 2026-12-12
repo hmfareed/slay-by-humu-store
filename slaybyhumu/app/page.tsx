@@ -16,6 +16,7 @@ import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
 import WishlistButton from '@/components/WishlistButton';
 import { useCartBump, triggerFlyToCart } from '@/components/CartFlyAnimation';
+import { useMounted } from '@/src/lib/useMounted';
 
 interface Product {
   _id: string;
@@ -30,6 +31,28 @@ interface Product {
   isSoldOut?: boolean;
 }
 
+type ProductsResult = { products: Product[]; error: null } | { products: null; error: string };
+
+async function requestProducts(): Promise<ProductsResult> {
+  try {
+    const res = await fetch(`${API_URL}/products`);
+    if (res.ok) {
+      const data: Product[] = await res.json();
+      // Filter to only products with images (real wigs, not test data)
+      const realProducts = data.filter(
+        (p) => p.images && p.images.length > 0 && p.images[0].startsWith('http')
+      );
+      return { products: realProducts, error: null };
+    } else {
+      throw new Error(`Server returned status ${res.status}`);
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '';
+    console.warn('Backend connection notice:', message || err);
+    return { products: null, error: message || 'Failed to connect to backend server' };
+  }
+}
+
 // Hair categories with icons/descriptions
 const HAIR_CATEGORIES = [
   { name: 'Straight', slug: 'straight', tagline: 'Sleek & Refined' },
@@ -42,7 +65,7 @@ const HAIR_CATEGORIES = [
 export default function HomePage() {
   const cartItemsCount = useCartStore((state) => state.items.reduce((acc, item) => acc + item.quantity, 0));
   const isCartBumped = useCartBump();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useMounted();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [heroIndex, setHeroIndex] = useState(0);
@@ -53,34 +76,23 @@ export default function HomePage() {
 
   const [error, setError] = useState<string | null>(null);
 
-  // Fetch products from API
-  const fetchProducts = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`${API_URL}/products`);
-      if (res.ok) {
-        const data: Product[] = await res.json();
-        // Filter to only products with images (real wigs, not test data)
-        const realProducts = data.filter(
-          (p) => p.images && p.images.length > 0 && p.images[0].startsWith('http')
-        );
-        setProducts(realProducts);
-      } else {
-        throw new Error(`Server returned status ${res.status}`);
-      }
-    } catch (err: any) {
-      console.warn('Backend connection notice:', err?.message || err);
-      setError(err?.message || 'Failed to connect to backend server');
-    } finally {
-      setLoading(false);
-    }
+  const applyProducts = useCallback((result: ProductsResult) => {
+    if (result.products) setProducts(result.products);
+    else setError(result.error);
+    setLoading(false);
   }, []);
 
+  // Retry: show the loading state again while re-fetching
+  const fetchProducts = async () => {
+    setLoading(true);
+    setError(null);
+    applyProducts(await requestProducts());
+  };
+
+  // Fetch products from API (`loading` starts true and `error` null)
   useEffect(() => {
-    setMounted(true);
-    fetchProducts();
-  }, [fetchProducts]);
+    requestProducts().then(applyProducts);
+  }, [applyProducts]);
 
   const featuredHeroProducts = products.filter((p) => Boolean(p.isFeatured));
   const heroProducts = featuredHeroProducts.length > 0 ? featuredHeroProducts : products;
@@ -105,10 +117,6 @@ export default function HomePage() {
 
     return () => clearInterval(timer);
   }, [heroProducts.length, isPaused]);
-
-  useEffect(() => {
-    setProgress(0);
-  }, [heroIndex]);
 
   const goToSlide = useCallback((direction: 'prev' | 'next') => {
     if (heroProducts.length === 0) return;
@@ -256,6 +264,7 @@ export default function HomePage() {
           onTouchEnd={() => setIsPaused(false)}
         >
           <div key={currentHeroProduct._id} className="absolute inset-0">
+            {/* eslint-disable-next-line @next/next/no-img-element -- src is already a /_next/image optimizer URL from getOptimizedImageUrl */}
             <img
               src={getOptimizedImageUrl(currentHeroProduct.images[0], 1200)}
               alt={currentHeroProduct.name}
@@ -422,6 +431,7 @@ export default function HomePage() {
                     className="group block"
                   >
                     <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-brand-panel border border-brand-text/5 mb-4">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- src is already a /_next/image optimizer URL from getOptimizedImageUrl */}
                       <img
                         src={getOptimizedImageUrl(product.images[0], 640)}
                         alt={product.name}
@@ -459,7 +469,7 @@ export default function HomePage() {
                             onClick={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
-                              useCartStore.getState().addItem({ ...product, quantity: 1 } as any);
+                              useCartStore.getState().addItem({ ...product, quantity: 1 });
                               triggerFlyToCart(e, product.images?.[0] ? getOptimizedImageUrl(product.images[0], 200) : undefined);
                             }}
                             className="flex-1 text-center bg-brand-accent text-white text-[10px] font-sans font-semibold uppercase tracking-[0.2em] py-2.5 rounded-full shadow-md hover:bg-amber-600 transition-colors"
@@ -493,7 +503,7 @@ export default function HomePage() {
                             onClick={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
-                              useCartStore.getState().addItem({ ...product, quantity: 1 } as any);
+                              useCartStore.getState().addItem({ ...product, quantity: 1 });
                               triggerFlyToCart(e, product.images?.[0] ? getOptimizedImageUrl(product.images[0], 200) : undefined);
                             }}
                             className="md:hidden flex-shrink-0 w-8 h-8 mt-0.5 rounded-full bg-brand-accent/10 hover:bg-brand-accent text-brand-accent hover:text-white flex items-center justify-center transition-colors shadow-sm"

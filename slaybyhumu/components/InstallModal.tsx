@@ -97,7 +97,7 @@ export default function InstallModal() {
                   <div>
                     <span className="font-semibold text-brand-text">Step 1:</span>
                     <p className="text-xs text-brand-muted mt-0.5">
-                      Tap the <strong className="text-brand-accent font-semibold">Share</strong> button in Safari's bottom toolbar.
+                      Tap the <strong className="text-brand-accent font-semibold">Share</strong> button in Safari&apos;s bottom toolbar.
                     </p>
                   </div>
                 </div>
@@ -109,7 +109,7 @@ export default function InstallModal() {
                   <div>
                     <span className="font-semibold text-brand-text">Step 2:</span>
                     <p className="text-xs text-brand-muted mt-0.5">
-                      Scroll down and tap <strong className="text-brand-accent font-semibold">"Add to Home Screen"</strong>.
+                      Scroll down and tap <strong className="text-brand-accent font-semibold">&quot;Add to Home Screen&quot;</strong>.
                     </p>
                   </div>
                 </div>
@@ -121,7 +121,7 @@ export default function InstallModal() {
                   <div>
                     <span className="font-semibold text-brand-text">Step 3:</span>
                     <p className="text-xs text-brand-muted mt-0.5">
-                      Tap <strong className="text-brand-accent font-semibold">"Add"</strong> in the top right corner to complete.
+                      Tap <strong className="text-brand-accent font-semibold">&quot;Add&quot;</strong> in the top right corner to complete.
                     </p>
                   </div>
                 </div>
@@ -153,7 +153,7 @@ export default function InstallModal() {
                   <div>
                     <span className="font-semibold text-brand-text">Step 2:</span>
                     <p className="text-xs text-brand-muted mt-0.5">
-                      Select <strong className="text-brand-accent font-semibold">"Add to Dock..."</strong> and click Add.
+                      Select <strong className="text-brand-accent font-semibold">&quot;Add to Dock...&quot;</strong> and click Add.
                     </p>
                   </div>
                 </div>
@@ -178,7 +178,7 @@ export default function InstallModal() {
                 </button>
               ) : (
                 <div className="bg-brand-text/[0.03] border border-brand-text/5 rounded-2xl p-4 text-xs font-sans text-brand-muted">
-                  To install, look for the install icon in your browser's address bar or menu, and select <strong className="text-brand-accent">"Install App"</strong>.
+                  To install, look for the install icon in your browser&apos;s address bar or menu, and select <strong className="text-brand-accent">&quot;Install App&quot;</strong>.
                 </div>
               )}
             </div>
