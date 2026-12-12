@@ -17,6 +17,10 @@ import {
   ChevronRight,
   MessageCircle,
   ShoppingBag,
+  Mail,
+  Download,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { hasSession, setCachedUser } from '@/src/lib/session';
 import { customerWhatsappLink } from '@/src/lib/contact';
@@ -47,7 +51,16 @@ interface GuestBuyer {
   searchQuery: string;
 }
 
-type DirectoryTab = 'registered' | 'guests';
+interface NewsletterSubscriber {
+  _id: string;
+  email: string;
+  source?: string;
+  isActive: boolean;
+  user?: { _id: string; name: string } | null;
+  createdAt: string;
+}
+
+type DirectoryTab = 'registered' | 'guests' | 'subscribers';
 
 function AdminCustomersContent() {
   const router = useRouter();
@@ -58,6 +71,9 @@ function AdminCustomersContent() {
   const [activeTab, setActiveTab] = useState<DirectoryTab>('registered');
   const [users, setUsers] = useState<RegisteredUser[]>([]);
   const [guests, setGuests] = useState<GuestBuyer[]>([]);
+  const [subscribers, setSubscribers] = useState<NewsletterSubscriber[]>([]);
+  const [copiedEmails, setCopiedEmails] = useState(false);
+  const [deletingSubId, setDeletingSubId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -99,9 +115,10 @@ function AdminCustomersContent() {
           return;
         }
 
-        const [usersRes, guestsRes] = await Promise.all([
+        const [usersRes, guestsRes, subsRes] = await Promise.all([
           fetch(`${API_URL}/users`, { cache: 'no-store' }),
           fetch(`${API_URL}/admin/guests`, { cache: 'no-store' }),
+          fetch(`${API_URL}/admin/subscribers`, { cache: 'no-store' }).catch(() => null),
         ]);
         if (!active) return;
 
@@ -118,12 +135,14 @@ function AdminCustomersContent() {
           setErrorMessage('Access denied: You are not authorized as an administrator.');
           setUsers([]);
           setGuests([]);
+          setSubscribers([]);
           return;
         }
 
-        const [usersData, guestsData] = await Promise.all([
+        const [usersData, guestsData, subsData] = await Promise.all([
           usersRes.json().catch(() => null),
           guestsRes.json().catch(() => null),
+          subsRes && subsRes.ok ? subsRes.json().catch(() => null) : Promise.resolve(null),
         ]);
         if (!active) return;
 
@@ -136,6 +155,7 @@ function AdminCustomersContent() {
         }
 
         setGuests(Array.isArray(guestsData) ? guestsData : []);
+        setSubscribers(Array.isArray(subsData) ? subsData : []);
       } catch (error) {
         if (!active) return;
         console.error('Error fetching customers:', error);
@@ -234,6 +254,70 @@ function AdminCustomersContent() {
       (g.email || '').toLowerCase().includes(q) ||
       (g.phone && g.phone.toLowerCase().includes(q)),
   );
+
+  const filteredSubscribers = subscribers.filter(
+    (s) =>
+      !q ||
+      s.email.toLowerCase().includes(q) ||
+      (s.user?.name || '').toLowerCase().includes(q) ||
+      (s.source || '').toLowerCase().includes(q),
+  );
+
+  const handleCopySubscriberEmails = async () => {
+    const list = filteredSubscribers.map((s) => s.email).join(', ');
+    if (!list) return;
+    try {
+      await navigator.clipboard.writeText(list);
+      setCopiedEmails(true);
+      showToast('success', `Copied ${filteredSubscribers.length} subscriber email(s).`);
+      setTimeout(() => setCopiedEmails(false), 2000);
+    } catch {
+      showToast('error', 'Could not copy subscriber emails.');
+    }
+  };
+
+  const handleExportSubscribersCsv = () => {
+    if (filteredSubscribers.length === 0) return;
+    const escapeCsv = (val: string) => {
+      const safe = /^[=+\-@\t\r]/.test(val) ? `'${val}` : val;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const rows = [
+      ['Email', 'Customer Name', 'Source', 'Subscribed Date'],
+      ...filteredSubscribers.map((s) => [
+        s.email,
+        s.user?.name || '',
+        s.source || 'footer',
+        new Date(s.createdAt).toISOString().slice(0, 10),
+      ]),
+    ];
+    const csv = rows.map((r) => r.map(escapeCsv).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `slaybyhumu-vip-subscribers-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDeleteSubscriber = async (sub: NewsletterSubscriber) => {
+    setDeletingSubId(sub._id);
+    try {
+      const res = await fetch(`${API_URL}/admin/subscribers/${sub._id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        showToast('error', data.message || 'Failed to remove subscriber');
+        return;
+      }
+      setSubscribers((prev) => prev.filter((item) => item._id !== sub._id));
+      showToast('success', `Removed ${sub.email} from VIP list.`);
+    } catch {
+      showToast('error', 'Network error while removing subscriber.');
+    } finally {
+      setDeletingSubId(null);
+    }
+  };
 
   const totalCustomers = users.filter((u) => u.role === 'user').length;
   const activeCustomers = users.filter((u) => u.role === 'user' && u.isActive).length;
@@ -370,31 +454,66 @@ function AdminCustomersContent() {
 
       {/* Directory Tabs + Search */}
       <div className="space-y-4">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('registered')}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-2 ${
-              activeTab === 'registered'
-                ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-sm'
-                : 'bg-white dark:bg-[#121212] text-zinc-600 dark:text-zinc-400 border border-zinc-200/80 dark:border-zinc-800/80 hover:border-[#C5A059]/40'
-            }`}
-          >
-            <span>Registered</span>
-            <span className="font-mono text-[11px] tabular-nums opacity-75">{users.length}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('guests')}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-2 ${
-              activeTab === 'guests'
-                ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-sm'
-                : 'bg-white dark:bg-[#121212] text-zinc-600 dark:text-zinc-400 border border-zinc-200/80 dark:border-zinc-800/80 hover:border-[#C5A059]/40'
-            }`}
-          >
-            <span>Guest Buyers</span>
-            <span className="font-mono text-[11px] tabular-nums opacity-75">{guests.length}</span>
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('registered')}
+              className={`px-4 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-2 ${
+                activeTab === 'registered'
+                  ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-sm'
+                  : 'bg-white dark:bg-[#121212] text-zinc-600 dark:text-zinc-400 border border-zinc-200/80 dark:border-zinc-800/80 hover:border-[#C5A059]/40'
+              }`}
+            >
+              <span>Registered</span>
+              <span className="font-mono text-[11px] tabular-nums opacity-75">{users.length}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('guests')}
+              className={`px-4 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-2 ${
+                activeTab === 'guests'
+                  ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-sm'
+                  : 'bg-white dark:bg-[#121212] text-zinc-600 dark:text-zinc-400 border border-zinc-200/80 dark:border-zinc-800/80 hover:border-[#C5A059]/40'
+              }`}
+            >
+              <span>Guest Buyers</span>
+              <span className="font-mono text-[11px] tabular-nums opacity-75">{guests.length}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('subscribers')}
+              className={`px-4 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-2 ${
+                activeTab === 'subscribers'
+                  ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-sm'
+                  : 'bg-white dark:bg-[#121212] text-zinc-600 dark:text-zinc-400 border border-zinc-200/80 dark:border-zinc-800/80 hover:border-[#C5A059]/40'
+              }`}
+            >
+              <Mail size={13} />
+              <span>VIP Subscribers</span>
+              <span className="font-mono text-[11px] tabular-nums opacity-75">{subscribers.length}</span>
+            </button>
+          </div>
+
+          {activeTab === 'subscribers' && filteredSubscribers.length > 0 && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleCopySubscriberEmails()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-[#141414] border border-zinc-200 dark:border-zinc-800 text-xs font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-300 hover:border-[#C5A059] hover:text-[#C5A059] transition-colors"
+              >
+                {copiedEmails ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+                {copiedEmails ? 'Copied' : 'Copy Emails'}
+              </button>
+              <button
+                type="button"
+                onClick={handleExportSubscribersCsv}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#C5A059] hover:bg-[#b08d4b] text-white text-xs font-semibold uppercase tracking-wider transition-colors"
+              >
+                <Download size={13} /> Export CSV ({filteredSubscribers.length})
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="bg-white dark:bg-[#121212] border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-4 flex items-center shadow-sm">
@@ -405,7 +524,9 @@ function AdminCustomersContent() {
               placeholder={
                 activeTab === 'registered'
                   ? 'Search registered clients by name, email, or telephone...'
-                  : 'Search guest buyers by name, email, or telephone...'
+                  : activeTab === 'guests'
+                    ? 'Search guest buyers by name, email, or telephone...'
+                    : 'Search VIP newsletter subscribers by email...'
               }
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -754,7 +875,7 @@ function AdminCustomersContent() {
             </div>
           </div>
         </>
-      ) : (
+      ) : activeTab === 'guests' ? (
         <>
           {/* Guest Buyers Mobile Cards */}
           <div className="grid grid-cols-1 gap-4 md:hidden">
@@ -934,6 +1055,78 @@ function AdminCustomersContent() {
             </div>
           </div>
         </>
+      ) : (
+        <div className="bg-white dark:bg-[#121212] border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden">
+          {loading ? (
+            <div className="p-10 text-center text-zinc-500 text-sm">Loading VIP subscribers...</div>
+          ) : filteredSubscribers.length === 0 ? (
+            <div className="p-14 text-center">
+              <Mail className="mx-auto mb-3 text-zinc-300 dark:text-zinc-700" size={32} />
+              <p className="text-sm font-semibold text-zinc-900 dark:text-white">
+                {subscribers.length === 0 ? 'No VIP newsletter subscribers yet' : 'No subscribers match your search'}
+              </p>
+              <p className="text-xs text-zinc-500 mt-1">
+                Shoppers who subscribe via the storefront footer will appear here for easy CSV export.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm whitespace-nowrap">
+                <thead className="bg-zinc-50/80 dark:bg-zinc-900/50 text-zinc-500 dark:text-zinc-400 text-xs uppercase tracking-wider font-semibold border-b border-zinc-100 dark:border-zinc-800/60">
+                  <tr>
+                    <th className="px-6 py-4">Subscriber Email</th>
+                    <th className="px-6 py-4">Account</th>
+                    <th className="px-6 py-4">Source</th>
+                    <th className="px-6 py-4">Subscribed</th>
+                    <th className="px-6 py-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60">
+                  {filteredSubscribers.map((sub) => (
+                    <tr key={sub._id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-900/40 transition-colors">
+                      <td className="px-6 py-4 font-medium text-zinc-900 dark:text-white">{sub.email}</td>
+                      <td className="px-6 py-4 text-xs text-zinc-500">
+                        {sub.user ? (
+                          <Link
+                            href={`/admin/customers/${sub.user._id}`}
+                            className="font-semibold text-zinc-700 dark:text-zinc-300 hover:text-[#C5A059] transition-colors"
+                          >
+                            {sub.user.name}
+                          </Link>
+                        ) : (
+                          <span>Visitor</span>
+                        )}
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
+                          {sub.source || 'footer'}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-xs text-zinc-500 tabular-nums">
+                        {new Date(sub.createdAt).toLocaleDateString('en-GB', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        })}
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <button
+                          type="button"
+                          disabled={deletingSubId === sub._id}
+                          onClick={() => void handleDeleteSubscriber(sub)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-600 hover:text-white text-xs font-semibold transition-colors disabled:opacity-50"
+                          aria-label={`Remove ${sub.email}`}
+                        >
+                          <Trash2 size={13} /> Remove
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       )}
 
       {/* Client Deletion Confirmation Dialog */}
