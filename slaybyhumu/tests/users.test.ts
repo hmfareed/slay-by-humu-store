@@ -8,6 +8,7 @@ import * as password from '@/app/api/users/me/password/route';
 import * as users from '@/app/api/users/route';
 import * as userById from '@/app/api/users/[id]/route';
 import * as userStatus from '@/app/api/users/[id]/status/route';
+import * as adminGuests from '@/app/api/admin/guests/route';
 
 const signUp = (email: string, extra: Record<string, unknown> = {}) =>
   call(register.POST, 'POST', '/api/users/register', {
@@ -177,5 +178,38 @@ describe('admin user management', () => {
     expect((await call(userById.DELETE, 'DELETE', '/api/users/x', params(otherAdmin.id))).status).toBe(400);
     expect((await call(userById.DELETE, 'DELETE', '/api/users/x', params(customer.id))).status).toBe(200);
     expect((await call(userById.GET, 'GET', '/api/users/x', params(customer.id))).status).toBe(404);
+  });
+
+  it('aggregates guest buyers by email/phone and counts only paid non-cancelled spend', async () => {
+    await Order.deleteMany({});
+    const admin = await createUser({ role: 'admin' });
+    const customer = await createUser();
+    const product = await Product.create({ name: 'Guest Wig', description: 'x', price: 300, category: 'Wigs', stock: 10 });
+    const base = {
+      items: [{ product: product._id, quantity: 1, price: 300 }],
+      shippingAddress: { address: '1 Main', city: 'Accra', country: 'Ghana', phoneNumber: '0241112222' },
+    };
+
+    // Registered user's order must NOT appear in guests
+    await Order.create({ ...base, user: customer.id, totalAmount: 300, paymentStatus: 'paid', isGuest: false });
+
+    // Same guest places 3 orders (1 paid, 1 cancelled paid, 1 unpaid)
+    await Order.create([
+      { ...base, isGuest: true, guest: { name: 'Efua', email: 'Efua@Example.com', phone: '0241112222' }, totalAmount: 300, paymentStatus: 'paid', status: 'delivered' },
+      { ...base, isGuest: true, guest: { name: 'Efua', email: 'efua@example.com', phone: '0241112222' }, totalAmount: 500, paymentStatus: 'paid', status: 'cancelled' },
+      { ...base, isGuest: true, guest: { name: 'Efua', email: 'efua@example.com', phone: '0241112222' }, totalAmount: 200, paymentStatus: 'unpaid', status: 'pending' },
+      { ...base, isGuest: true, guest: { name: 'Phone Only', phone: '0550001111' }, totalAmount: 450, paymentStatus: 'paid', status: 'processing' },
+    ]);
+
+    expect((await call(adminGuests.GET, 'GET', '/api/admin/guests', { token: customer.token })).status).toBe(403);
+    const res = await call(adminGuests.GET, 'GET', '/api/admin/guests', { token: admin.token });
+    expect(res.status).toBe(200);
+    expect(res.data).toHaveLength(2);
+
+    const efua = res.data.find((g: { email: string }) => g.email === 'efua@example.com');
+    expect(efua).toMatchObject({ name: 'Efua', totalOrders: 3, paidOrders: 1, totalSpent: 300, phone: '0241112222' });
+
+    const phoneOnly = res.data.find((g: { phone: string }) => g.phone === '0550001111');
+    expect(phoneOnly).toMatchObject({ name: 'Phone Only', totalOrders: 1, paidOrders: 1, totalSpent: 450 });
   });
 });
