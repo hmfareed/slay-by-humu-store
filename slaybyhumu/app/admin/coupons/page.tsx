@@ -16,7 +16,6 @@ import {
   CheckCircle2,
   Loader2,
   Power,
-  TicketPercent,
 } from 'lucide-react';
 import { API_URL } from '@/src/lib/api';
 import {
@@ -789,7 +788,7 @@ export default function AdminCouponsPage() {
               <div className="flex items-center justify-between mb-5">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-[#C5A059]/15 text-[#C5A059] flex items-center justify-center">
-                    <TicketPercent size={18} strokeWidth={1.75} />
+                    <Tag size={18} strokeWidth={1.75} />
                   </div>
                   <h2 id="coupon-modal-title" className="font-serif text-xl font-bold text-zinc-900 dark:text-white">
                     {editingCoupon ? `Edit ${editingCoupon.code}` : 'New Promo Code'}
