@@ -60,6 +60,10 @@ describe('products', () => {
     const asc = await call(products.GET, 'GET', '/api/products?category=Curly&sort=price_asc');
     expect(asc.data.map((p: { _id: string }) => p._id)).toEqual([cheapOnSale.data._id]);
 
+    // Category filter matches case-insensitively (e.g. lowercase ?category=curly from links)
+    const lowerCat = await call(products.GET, 'GET', '/api/products?category=curly');
+    expect(lowerCat.data.map((p: { _id: string }) => p._id)).toEqual([cheapOnSale.data._id]);
+
     const range = await call(products.GET, 'GET', '/api/products?minPrice=250&maxPrice=350');
     expect(range.data.map((p: { _id: string }) => p._id)).toContain(mid.data._id);
     expect(range.data.map((p: { _id: string }) => p._id)).not.toContain(cheapOnSale.data._id);

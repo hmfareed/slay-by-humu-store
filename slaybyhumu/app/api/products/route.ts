@@ -25,7 +25,9 @@ export const GET = handler(async (req) => {
   const nameOnly = params.get('searchIn') === 'name';
 
   const query: Record<string, unknown> = {};
-  if (category) query.category = category;
+  if (category) {
+    query.category = { $regex: `^${escapeRegex(category)}$`, $options: 'i' };
+  }
   // Search text must start a word: "sh" finds "Short" but not "fresh".
   const wordStart = search ? `(?:^|[^a-z0-9])${escapeRegex(search)}` : '';
   if (search) {

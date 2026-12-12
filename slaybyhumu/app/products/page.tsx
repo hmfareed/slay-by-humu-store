@@ -40,10 +40,21 @@ function ProductsContent() {
   // Filter States
   const [category, setCategory] = useState(initialCategory);
   const [search, setSearch] = useState(initialSearch);
+  const [prevUrlCategory, setPrevUrlCategory] = useState(initialCategory);
+  const [prevUrlSearch, setPrevUrlSearch] = useState(initialSearch);
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [sort, setSort] = useState('newest');
   const [showFilters, setShowFilters] = useState(false);
+
+  if (initialCategory !== prevUrlCategory) {
+    setPrevUrlCategory(initialCategory);
+    setCategory(initialCategory);
+  }
+  if (initialSearch !== prevUrlSearch) {
+    setPrevUrlSearch(initialSearch);
+    setSearch(initialSearch);
+  }
   
   const cartItemsCount = useCartStore((state) => state.items.reduce((acc, item) => acc + item.quantity, 0));
   const isCartBumped = useCartBump();
@@ -115,7 +126,7 @@ function ProductsContent() {
           </div>
           
           <div className="flex gap-6 items-center">
-            <Link href="/login" className="hidden md:flex hover:text-brand-accent transition-colors items-center">
+            <Link href="/account" aria-label="Account" className="hidden md:flex hover:text-brand-accent transition-colors items-center">
               <User className="w-6 h-6" />
             </Link>
             <button
@@ -181,9 +192,9 @@ function ProductsContent() {
                     {['All', 'Straight', 'Curly', 'Wavy', 'Short', 'Long'].map(cat => (
                       <button
                         key={cat}
-                        onClick={() => setCategory(cat === 'All' ? '' : cat.toLowerCase())}
+                        onClick={() => setCategory(cat === 'All' ? '' : cat)}
                         className={`block w-full text-left text-sm font-medium transition-colors ${
-                          (category === cat.toLowerCase() || (cat === 'All' && !category))
+                          (category.toLowerCase() === cat.toLowerCase() || (cat === 'All' && !category))
                             ? 'text-brand-accent'
                             : 'hover:text-brand-accent text-brand-text'
                         }`}
@@ -246,8 +257,9 @@ function ProductsContent() {
               </div>
             ) : (
               <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6 lg:gap-8">
-                {products.map((product, index) => {
+                {products.map((product) => {
                   const isSoldOut = Boolean(product.isSoldOut || (product.stock !== undefined && product.stock <= 0));
+                  const hasSecondImage = Boolean(product.images && product.images.length > 1);
                   return (
                   <div 
                     key={product._id}
@@ -257,10 +269,14 @@ function ProductsContent() {
                       <img 
                         src={getOptimizedImageUrl(product.images?.[0], 640) || 'https://via.placeholder.com/600'} 
                         alt={product.name} 
-                        className="w-full h-full object-cover transition-opacity duration-[1.5s] group-hover:opacity-0 mix-blend-multiply dark:mix-blend-normal absolute inset-0 z-10 bg-brand-bg rounded-3xl"
+                        className={`w-full h-full object-cover mix-blend-multiply dark:mix-blend-normal absolute inset-0 z-10 bg-brand-bg rounded-3xl ${
+                          hasSecondImage
+                            ? 'transition-opacity duration-[1.5s] group-hover:opacity-0'
+                            : 'transition-transform duration-700 group-hover:scale-105'
+                        }`}
                       />
                       
-                      {product.images && product.images.length > 1 && (
+                      {hasSecondImage && (
                         <img 
                           src={getOptimizedImageUrl(product.images[1], 640)} 
                           alt={`${product.name} lifestyle`}

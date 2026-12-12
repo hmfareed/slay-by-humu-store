@@ -68,9 +68,9 @@ export default function Footer() {
             <div>
               <h4 className="text-[10px] uppercase tracking-[0.2em] font-bold text-brand-muted mb-4">Shop</h4>
               <ul className="space-y-3 text-sm text-brand-text/80">
-                <li><Link href="/products?category=straight" className="hover:text-brand-accent transition-colors">Straight</Link></li>
-                <li><Link href="/products?category=curly" className="hover:text-brand-accent transition-colors">Curly</Link></li>
-                <li><Link href="/products?category=wavy" className="hover:text-brand-accent transition-colors">Wavy</Link></li>
+                <li><Link href="/products?category=Straight" className="hover:text-brand-accent transition-colors">Straight</Link></li>
+                <li><Link href="/products?category=Curly" className="hover:text-brand-accent transition-colors">Curly</Link></li>
+                <li><Link href="/products?category=Wavy" className="hover:text-brand-accent transition-colors">Wavy</Link></li>
                 <li><Link href="/products" className="hover:text-brand-accent transition-colors">All Products</Link></li>
               </ul>
             </div>
@@ -87,8 +87,8 @@ export default function Footer() {
             <div>
               <h4 className="text-[10px] uppercase tracking-[0.2em] font-bold text-brand-muted mb-4">Account</h4>
               <ul className="space-y-3 text-sm text-brand-text/80">
-                <li><Link href="/login" className="hover:text-brand-accent transition-colors">Sign In</Link></li>
-                <li><Link href="/login" className="hover:text-brand-accent transition-colors">Register</Link></li>
+                <li><Link href="/account" className="hover:text-brand-accent transition-colors">My Account</Link></li>
+                <li><Link href="/wishlist" className="hover:text-brand-accent transition-colors">Wishlist</Link></li>
                 <li><Link href="/track-order" className="hover:text-brand-accent transition-colors">Track Order</Link></li>
               </ul>
             </div>

@@ -260,7 +260,7 @@ export default function ProductDetail() {
           </div>
           
           <div className="flex gap-4 md:gap-6 items-center">
-            <Link href="/login" className="hidden md:flex hover:text-brand-accent transition-colors items-center">
+            <Link href="/account" aria-label="Account" className="hidden md:flex hover:text-brand-accent transition-colors items-center">
               <User className="w-6 h-6" />
             </Link>
             <button
