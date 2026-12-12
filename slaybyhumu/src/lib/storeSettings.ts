@@ -24,6 +24,11 @@ export type StoreAnalyticsConfig = {
   gaMeasurementId: string;
 };
 
+export type StoreSocialLinksConfig = {
+  instagram: string;
+  tiktok: string;
+};
+
 export type PublicStoreSettings = {
   storeName: string;
   contactEmail: string;
@@ -35,6 +40,7 @@ export type PublicStoreSettings = {
   closedMessage: string;
   announcement: StoreAnnouncementConfig;
   analytics: StoreAnalyticsConfig;
+  socialLinks: StoreSocialLinksConfig;
 };
 
 export type SettingsFieldChange = {
@@ -79,6 +85,55 @@ export const DEFAULT_ANALYTICS: StoreAnalyticsConfig = {
   tiktokPixelId: '',
   gaMeasurementId: '',
 };
+
+export const DEFAULT_SOCIAL_LINKS: StoreSocialLinksConfig = {
+  instagram: '',
+  tiktok: '',
+};
+
+export type SocialPlatform = 'instagram' | 'tiktok';
+
+const SOCIAL_HANDLE_REGEX = /^@?[a-zA-Z0-9._]{1,64}$/;
+const SOCIAL_URL_MAX_LENGTH = 300;
+const ALLOWED_SOCIAL_HOSTS: Record<SocialPlatform, readonly string[]> = {
+  instagram: ['instagram.com', 'www.instagram.com'],
+  tiktok: ['tiktok.com', 'www.tiktok.com', 'vm.tiktok.com'],
+};
+
+/**
+ * Normalizes an Instagram or TikTok handle (e.g. "@slaybyhumu") or full URL into a safe https URL.
+ * Returns "" when blank, or null when invalid / unsafe.
+ */
+export function normalizeSocialUrl(platform: SocialPlatform, value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (trimmed.length > SOCIAL_URL_MAX_LENGTH || /\s/.test(trimmed)) return null;
+
+  if (SOCIAL_HANDLE_REGEX.test(trimmed)) {
+    const cleanHandle = trimmed.replace(/^@+/, '');
+    if (!cleanHandle) return null;
+    return platform === 'instagram'
+      ? `https://instagram.com/${cleanHandle}`
+      : `https://www.tiktok.com/@${cleanHandle}`;
+  }
+
+  try {
+    const withProtocol = /^[a-z]+:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const parsed = new URL(withProtocol);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    const host = parsed.hostname.toLowerCase();
+    if (!ALLOWED_SOCIAL_HOSTS[platform].includes(host)) return null;
+    if (!parsed.pathname || parsed.pathname === '/') return null;
+    parsed.protocol = 'https:';
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function isValidSocialLink(platform: SocialPlatform, value: string): boolean {
+  return normalizeSocialUrl(platform, value) !== null;
+}
 
 export const META_PIXEL_ID_REGEX = /^\d{5,25}$/;
 export const TIKTOK_PIXEL_ID_REGEX = /^[A-Z0-9]{10,32}$/;
@@ -134,6 +189,7 @@ export const DEFAULT_PUBLIC_STORE_SETTINGS: PublicStoreSettings = {
   closedMessage: DEFAULT_CLOSED_MESSAGE,
   announcement: { ...DEFAULT_ANNOUNCEMENT },
   analytics: { ...DEFAULT_ANALYTICS },
+  socialLinks: { ...DEFAULT_SOCIAL_LINKS },
 };
 
 export const DEFAULT_STORE_SETTINGS: StoreSettingsData = {

@@ -2,17 +2,39 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Mail, Phone, CheckCircle2, Loader2 } from 'lucide-react';
+import { Mail, Phone, CheckCircle2, Loader2, MessageCircle } from 'lucide-react';
 import { API_URL } from '@/src/lib/api';
 import { useStoreSettings } from '@/src/context/StoreSettingsContext';
-import { formatPhoneDisplay, phoneHref } from '@/src/lib/contact';
+import { formatPhoneDisplay, phoneHref, whatsappLink } from '@/src/lib/contact';
+import { normalizeSocialUrl } from '@/src/lib/storeSettings';
 import { SITE_NAME } from '@/src/lib/site';
 import BrandLogo from '@/components/BrandLogo';
+
+function InstagramIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+      <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+    </svg>
+  );
+}
+
+function TikTokIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.298 0 .593.046.87.14V9.4a6.33 6.33 0 0 0-.87-.06A6.34 6.34 0 0 0 3.13 15.7a6.34 6.34 0 0 0 10.86 4.43A6.28 6.28 0 0 0 15.82 15.7V8.72a8.18 8.18 0 0 0 4.77 1.52V6.79a4.82 4.82 0 0 1-1-.1z" />
+    </svg>
+  );
+}
 
 export default function Footer() {
   const { settings } = useStoreSettings();
   const brand = settings.storeName || SITE_NAME;
   const displayPhone = formatPhoneDisplay(settings.contactPhone);
+  const instagramHref = normalizeSocialUrl('instagram', settings.socialLinks?.instagram || '') || '';
+  const tiktokHref = normalizeSocialUrl('tiktok', settings.socialLinks?.tiktok || '') || '';
+  const whatsappHref = whatsappLink(`Hi ${brand}, I have a question about your hair collection.`, settings.contactPhone);
 
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -123,6 +145,42 @@ export default function Footer() {
                 <a href={`mailto:${settings.contactEmail}`} className="inline-flex items-center gap-2 text-sm text-brand-text/80 hover:text-brand-accent transition-colors">
                   <Mail className="w-4 h-4" />
                   <span>{settings.contactEmail}</span>
+                </a>
+              )}
+            </div>
+            <div className="flex items-center gap-2.5 mt-5" aria-label="Social media and messaging links">
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Chat on WhatsApp"
+                title="WhatsApp"
+                className="w-9 h-9 rounded-full border border-brand-text/15 flex items-center justify-center text-brand-text/80 hover:border-brand-accent hover:text-brand-accent transition-colors"
+              >
+                <MessageCircle className="w-4 h-4" />
+              </a>
+              {instagramHref && (
+                <a
+                  href={instagramHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Follow on Instagram"
+                  title="Instagram"
+                  className="w-9 h-9 rounded-full border border-brand-text/15 flex items-center justify-center text-brand-text/80 hover:border-brand-accent hover:text-brand-accent transition-colors"
+                >
+                  <InstagramIcon className="w-4 h-4" />
+                </a>
+              )}
+              {tiktokHref && (
+                <a
+                  href={tiktokHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Follow on TikTok"
+                  title="TikTok"
+                  className="w-9 h-9 rounded-full border border-brand-text/15 flex items-center justify-center text-brand-text/80 hover:border-brand-accent hover:text-brand-accent transition-colors"
+                >
+                  <TikTokIcon className="w-4 h-4" />
                 </a>
               )}
             </div>

@@ -8,6 +8,8 @@ export interface ExportableOrder {
   paystackReference?: string | null;
   subtotal?: number;
   deliveryFee?: number;
+  discountAmount?: number;
+  couponCode?: string;
   processingFee?: number;
   chargedAmount?: number;
   totalAmount: number;
@@ -49,7 +51,7 @@ function csvCell(value: unknown): string {
   return text;
 }
 
-export function exportOrdersCsv(orders: ExportableOrder[]): void {
+export function buildOrdersCsv(orders: ExportableOrder[]): string {
   const headers = [
     'Order Number',
     'Date',
@@ -60,6 +62,8 @@ export function exportOrdersCsv(orders: ExportableOrder[]): void {
     'Payment Status',
     'Subtotal (GHS)',
     'Delivery Fee (GHS)',
+    'Coupon Code',
+    'Promo Discount (GHS)',
     'Processing Fee (GHS)',
     'Order Total (GHS)',
     'Total Charged (GHS)',
@@ -73,7 +77,12 @@ export function exportOrdersCsv(orders: ExportableOrder[]): void {
   ];
 
   const rows = orders.map((o) => {
-    const subtotal = o.subtotal ?? Math.max(0, o.totalAmount - (o.deliveryFee ?? 0));
+    const discountAmount = Math.max(0, Number(o.discountAmount ?? 0));
+    const deliveryFee = Math.max(0, Number(o.deliveryFee ?? 0));
+    const subtotal =
+      o.subtotal !== undefined && Number.isFinite(Number(o.subtotal))
+        ? Math.max(0, Number(o.subtotal))
+        : Math.max(0, Number(o.totalAmount ?? 0) + discountAmount - deliveryFee);
     const itemsSummary = (o.items || [])
       .map((item) => `${item.quantity}x ${item.product?.name || 'Product'}`)
       .join('; ');
@@ -86,7 +95,9 @@ export function exportOrdersCsv(orders: ExportableOrder[]): void {
       (o.status || '').replace(/_/g, ' '),
       o.paymentStatus || 'unpaid',
       subtotal.toFixed(2),
-      Number(o.deliveryFee ?? 0).toFixed(2),
+      deliveryFee.toFixed(2),
+      o.couponCode || '',
+      discountAmount.toFixed(2),
       Number(o.processingFee ?? 0).toFixed(2),
       Number(o.totalAmount ?? 0).toFixed(2),
       Number(o.chargedAmount || o.totalAmount || 0).toFixed(2),
@@ -100,7 +111,11 @@ export function exportOrdersCsv(orders: ExportableOrder[]): void {
     ].map(csvCell);
   });
 
-  const csv = '\uFEFF' + [headers.map(csvCell).join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+  return '\uFEFF' + [headers.map(csvCell).join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+}
+
+export function exportOrdersCsv(orders: ExportableOrder[]): void {
+  const csv = buildOrdersCsv(orders);
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -122,11 +137,8 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
-// Opens a clean, print-ready packing slip / receipt window (never includes internal adminNotes).
-export function printOrderPackingSlip(order: ExportableOrder): boolean {
-  const popup = window.open('', '_blank', 'width=820,height=920');
-  if (!popup) return false;
-
+// Builds a clean, print-ready packing slip / receipt HTML document (never includes internal adminNotes).
+export function buildOrderPackingSlipHtml(order: ExportableOrder): string {
   const code = escapeHtml(orderCode(order));
   const dateStr = escapeHtml(new Date(order.createdAt).toLocaleString());
   const name = escapeHtml(clientName(order));
@@ -151,9 +163,14 @@ export function printOrderPackingSlip(order: ExportableOrder): boolean {
     .map(escapeHtml)
     .join(' · ');
 
-  const subtotal = order.subtotal ?? Math.max(0, order.totalAmount - (order.deliveryFee ?? 0));
-  const deliveryFee = Number(order.deliveryFee ?? 0);
-  const total = Number(order.totalAmount ?? 0);
+  const deliveryFee = Math.max(0, Number(order.deliveryFee ?? 0));
+  const discountAmount = Math.max(0, Number(order.discountAmount ?? 0));
+  const couponCode = escapeHtml((order.couponCode || '').trim());
+  const total = Math.max(0, Number(order.totalAmount ?? 0));
+  const subtotal =
+    order.subtotal !== undefined && Number.isFinite(Number(order.subtotal))
+      ? Math.max(0, Number(order.subtotal))
+      : Math.max(0, total + discountAmount - deliveryFee);
 
   const itemRows = (order.items || [])
     .map((item) => {
@@ -169,7 +186,7 @@ export function printOrderPackingSlip(order: ExportableOrder): boolean {
     })
     .join('');
 
-  const html = `<!doctype html>
+  return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -188,8 +205,9 @@ export function printOrderPackingSlip(order: ExportableOrder): boolean {
     th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: #71717a; border-bottom: 1px solid #e4e4e7; padding: 10px 8px; }
     td { padding: 11px 8px; border-bottom: 1px solid #f4f4f5; }
     .num { text-align: right; font-family: monospace; }
-    .totals { width: 260px; margin-left: auto; font-size: 13px; }
+    .totals { width: 280px; margin-left: auto; font-size: 13px; }
     .totals-row { display: flex; justify-content: space-between; padding: 5px 0; color: #52525b; }
+    .totals-row.discount { color: #047857; font-weight: 500; }
     .totals-row.grand { border-top: 2px solid #18181b; margin-top: 8px; padding-top: 10px; font-weight: 700; font-size: 16px; color: #18181b; }
     .footer { margin-top: 36px; padding-top: 14px; border-top: 1px dashed #d4d4d8; font-size: 11px; color: #71717a; text-align: center; }
     @media print { body { padding: 12px; } }
@@ -241,7 +259,8 @@ export function printOrderPackingSlip(order: ExportableOrder): boolean {
 
   <div class="totals">
     <div class="totals-row"><span>Items Subtotal</span><span class="num">GHS ${subtotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
-    <div class="totals-row"><span>Delivery Fee</span><span class="num">GHS ${deliveryFee.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+    <div class="totals-row"><span>Delivery Fee</span><span class="num">${deliveryFee > 0 ? `GHS ${deliveryFee.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'Free'}</span></div>
+    ${discountAmount > 0 ? `<div class="totals-row discount"><span>Promo Discount${couponCode ? ` (${couponCode})` : ''}</span><span class="num">-GHS ${discountAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>` : ''}
     <div class="totals-row grand"><span>Order Total</span><span class="num">GHS ${total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
   </div>
 
@@ -249,7 +268,14 @@ export function printOrderPackingSlip(order: ExportableOrder): boolean {
   <script>window.onload = function() { window.print(); };</script>
 </body>
 </html>`;
+}
 
+// Opens a clean, print-ready packing slip / receipt window (never includes internal adminNotes).
+export function printOrderPackingSlip(order: ExportableOrder): boolean {
+  const popup = window.open('', '_blank', 'width=820,height=920');
+  if (!popup) return false;
+
+  const html = buildOrderPackingSlipHtml(order);
   popup.document.open();
   popup.document.write(html);
   popup.document.close();
