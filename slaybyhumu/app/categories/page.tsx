@@ -19,6 +19,8 @@ interface Product {
   salePrice?: number | null;
   category: string;
   images: string[];
+  stock?: number;
+  isSoldOut?: boolean;
 }
 
 const CATEGORY_META: Record<string, { emoji: string; tagline: string }> = {
@@ -95,6 +97,7 @@ export default function CategoriesPage() {
   };
 
   const handleAddToCart = async (product: Product, e?: React.MouseEvent) => {
+    if (product.isSoldOut || (product.stock !== undefined && product.stock <= 0)) return;
     if (e) {
       triggerFlyToCart(e, product.images?.[0] ? getOptimizedImageUrl(product.images[0], 200) : undefined);
     } else {
@@ -239,7 +242,9 @@ export default function CategoriesPage() {
             </div>
           ) : (
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
-              {filteredProducts.map((product, idx) => (
+              {filteredProducts.map((product) => {
+                const isSoldOut = Boolean(product.isSoldOut || (product.stock !== undefined && product.stock <= 0));
+                return (
                 <div
                   key={product._id}
                   className="group"
@@ -252,6 +257,11 @@ export default function CategoriesPage() {
                         loading="lazy"
                         className="w-full h-full object-cover transition-transform duration-[1s] group-hover:scale-105"
                       />
+                      {isSoldOut && (
+                        <span className="absolute top-3 left-3 bg-black/85 text-white text-[10px] font-sans font-bold uppercase tracking-wider px-2.5 py-1 rounded-full">
+                          Sold Out
+                        </span>
+                      )}
                       {/* Wishlist heart */}
                       <button
                         onClick={(e) => {
@@ -259,6 +269,7 @@ export default function CategoriesPage() {
                           e.stopPropagation();
                           toggleWishlist(product);
                         }}
+                        aria-label={isInWishlist(product._id) ? 'Remove from wishlist' : 'Add to wishlist'}
                         className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/80 dark:bg-brand-panel/80  flex items-center justify-center transition-all hover:scale-110"
                       >
                         <Heart
@@ -267,17 +278,23 @@ export default function CategoriesPage() {
                           }`}
                         />
                       </button>
-                      {/* Quick Add */}
-                      <button
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          handleAddToCart(product, e);
-                        }}
-                        className="absolute bottom-3 left-3 right-3 bg-brand-accent text-white text-[10px] font-sans font-semibold uppercase tracking-[0.15em] py-2.5 rounded-full opacity-0 translate-y-3 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300 text-center"
-                      >
-                        Add to Bag
-                      </button>
+                      {/* Quick Add / Sold Out */}
+                      {isSoldOut ? (
+                        <span className="absolute bottom-3 left-3 right-3 bg-zinc-900/85 text-zinc-300 text-[10px] font-sans font-semibold uppercase tracking-[0.15em] py-2.5 rounded-full opacity-0 translate-y-3 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300 text-center">
+                          Sold Out
+                        </span>
+                      ) : (
+                        <button
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            handleAddToCart(product, e);
+                          }}
+                          className="absolute bottom-3 left-3 right-3 bg-brand-accent text-white text-[10px] font-sans font-semibold uppercase tracking-[0.15em] py-2.5 rounded-full opacity-0 translate-y-3 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300 text-center"
+                        >
+                          Add to Bag
+                        </button>
+                      )}
                     </div>
                   </Link>
                   <div className="text-center font-sans px-1">
@@ -293,7 +310,8 @@ export default function CategoriesPage() {
                     />
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </main>
