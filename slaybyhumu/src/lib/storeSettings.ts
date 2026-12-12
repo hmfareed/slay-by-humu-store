@@ -12,6 +12,12 @@ export type StoreNotificationsConfig = {
   statusUpdate: boolean;
 };
 
+export type StoreAnnouncementConfig = {
+  enabled: boolean;
+  text: string;
+  link: string;
+};
+
 export type PublicStoreSettings = {
   storeName: string;
   contactEmail: string;
@@ -20,6 +26,7 @@ export type PublicStoreSettings = {
   estimatedDeliveryTime: string;
   storeOpen: boolean;
   closedMessage: string;
+  announcement: StoreAnnouncementConfig;
 };
 
 export type SettingsFieldChange = {
@@ -53,6 +60,31 @@ export type AdminStoreSettingsResponse = StoreSettingsData & {
 export const DEFAULT_CLOSED_MESSAGE =
   'We are temporarily closed for a short break and not accepting new orders right now. Please check back soon!';
 
+export const DEFAULT_ANNOUNCEMENT: StoreAnnouncementConfig = {
+  enabled: false,
+  text: '',
+  link: '',
+};
+
+export const ANNOUNCEMENT_MAX_TEXT_LENGTH = 160;
+export const ANNOUNCEMENT_MAX_LINK_LENGTH = 300;
+
+export function isValidAnnouncementLink(link: string): boolean {
+  const trimmed = link.trim();
+  if (!trimmed) return true;
+  if (trimmed.length > ANNOUNCEMENT_MAX_LINK_LENGTH) return false;
+  if (trimmed.startsWith('/')) {
+    // Allow internal storefront routes (e.g. /products?category=wigs), block protocol-relative //evil.com
+    return !trimmed.startsWith('//');
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 export const DEFAULT_DELIVERY_REGIONS: DeliveryRegionRate[] = GHANA_REGIONS.map((region) => ({
   region,
   fee: 0,
@@ -66,6 +98,7 @@ export const DEFAULT_PUBLIC_STORE_SETTINGS: PublicStoreSettings = {
   estimatedDeliveryTime: '3-5 business days',
   storeOpen: true,
   closedMessage: DEFAULT_CLOSED_MESSAGE,
+  announcement: { ...DEFAULT_ANNOUNCEMENT },
 };
 
 export const DEFAULT_STORE_SETTINGS: StoreSettingsData = {

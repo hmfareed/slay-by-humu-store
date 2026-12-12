@@ -1,5 +1,10 @@
 import { Schema, model, models, type Model, type Types } from 'mongoose';
-import { DEFAULT_CLOSED_MESSAGE, DEFAULT_DELIVERY_REGIONS, type DeliveryRegionRate } from '@/src/lib/storeSettings';
+import {
+  DEFAULT_CLOSED_MESSAGE,
+  DEFAULT_DELIVERY_REGIONS,
+  type DeliveryRegionRate,
+  type StoreAnnouncementConfig,
+} from '@/src/lib/storeSettings';
 import { SITE_NAME } from '@/src/lib/site';
 import { STORE_WHATSAPP } from '@/src/lib/contact';
 
@@ -27,6 +32,7 @@ export interface IStoreSettings {
   estimatedDeliveryTime: string;
   storeOpen: boolean;
   closedMessage: string;
+  announcement: StoreAnnouncementConfig;
   notifications: { newOrder: boolean; statusUpdate: boolean };
   changeHistory: ISettingsChangeEntry[];
   createdAt?: Date;
@@ -75,6 +81,13 @@ const storeSettingsSchema = new Schema<IStoreSettings>(
     // Store open/closed switch
     storeOpen: { type: Boolean, default: true },
     closedMessage: { type: String, default: DEFAULT_CLOSED_MESSAGE, trim: true },
+
+    // Storefront top announcement banner
+    announcement: {
+      enabled: { type: Boolean, default: false },
+      text: { type: String, default: '', trim: true },
+      link: { type: String, default: '', trim: true },
+    },
 
     // In-app notification toggles
     notifications: {

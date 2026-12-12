@@ -383,3 +383,67 @@ describe('dynamic store profile helpers (WhatsApp & SEO)', () => {
     expect(productJsonLd(product, 'Humu Atelier').offers.seller.name).toBe('Humu Atelier');
   });
 });
+
+describe('storefront announcement bar settings', () => {
+  it('defaults to disabled and validates text/link before saving and exposing publicly', async () => {
+    const admin = await createUser({ role: 'admin', name: 'Humu Owner' });
+    const put = (body: unknown) =>
+      call(adminSettings.PUT, 'PUT', '/api/admin/settings', { token: admin.token, body });
+
+    // Default public response includes disabled announcement
+    const initialPub = await call(publicSettings.GET, 'GET', '/api/settings');
+    expect(initialPub.status).toBe(200);
+    expect(initialPub.data.announcement).toEqual({ enabled: false, text: '', link: '' });
+
+    // Rejects invalid announcement payloads
+    expect((await put({ announcement: {} })).status).toBe(400);
+    expect((await put({ announcement: { bogus: true } })).status).toBe(400);
+    expect((await put({ announcement: { enabled: true, text: '' } })).status).toBe(400);
+    expect((await put({ announcement: { enabled: true, text: 'x'.repeat(161) } })).status).toBe(400);
+    expect(
+      (await put({ announcement: { enabled: true, text: 'Promo', link: 'javascript:alert(1)' } })).status,
+    ).toBe(400);
+    expect(
+      (await put({ announcement: { enabled: true, text: 'Promo', link: '//evil.example/phish' } })).status,
+    ).toBe(400);
+
+    // Accepts valid relative link and exposes on /api/settings
+    const saved = await put({
+      announcement: {
+        enabled: true,
+        text: 'Free Accra delivery over ₵1,500',
+        link: '/products?category=Wigs',
+      },
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.data.announcement).toEqual({
+      enabled: true,
+      text: 'Free Accra delivery over ₵1,500',
+      link: '/products?category=Wigs',
+    });
+    expect(saved.data.changeHistory[0].changes.map((c: { field: string }) => c.field).sort()).toEqual([
+      'announcement.enabled',
+      'announcement.link',
+      'announcement.text',
+    ]);
+
+    const pubAfter = await call(publicSettings.GET, 'GET', '/api/settings');
+    expect(pubAfter.status).toBe(200);
+    expect(pubAfter.data.announcement).toEqual({
+      enabled: true,
+      text: 'Free Accra delivery over ₵1,500',
+      link: '/products?category=Wigs',
+    });
+
+    // Accepts valid https:// link and disabling keeps saved text
+    const disabled = await put({
+      announcement: { enabled: false, link: 'https://instagram.com/slaybyhumu' },
+    });
+    expect(disabled.status).toBe(200);
+    expect(disabled.data.announcement).toEqual({
+      enabled: false,
+      text: 'Free Accra delivery over ₵1,500',
+      link: 'https://instagram.com/slaybyhumu',
+    });
+  });
+});

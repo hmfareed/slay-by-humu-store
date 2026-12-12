@@ -19,6 +19,7 @@ import CartFlyAnimation from "@/components/CartFlyAnimation";
 import PWARegistration from "@/components/PWARegistration";
 import InstallBanner from "@/components/InstallBanner";
 import InstallModal from "@/components/InstallModal";
+import AnnouncementBar from "@/components/AnnouncementBar";
 
 const playfair = Playfair_Display({
   subsets: ["latin"],
@@ -84,6 +85,7 @@ export default async function RootLayout({
               <AuthProvider>
                 <LanguageProvider>
                   <SmoothScroll>
+                    <AnnouncementBar />
                     <PasswordChangeGuard>{children}</PasswordChangeGuard>
                     <SlideOutCart />
                     <SlideOutNav />

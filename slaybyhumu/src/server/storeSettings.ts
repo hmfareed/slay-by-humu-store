@@ -8,15 +8,20 @@ import { EMAIL_REGEX, GHANA_REGIONS, isValidPhone, matchRegion } from '@/src/lib
 import { SITE_NAME } from '@/src/lib/site';
 import { STORE_WHATSAPP } from '@/src/lib/contact';
 import {
+  ANNOUNCEMENT_MAX_LINK_LENGTH,
+  ANNOUNCEMENT_MAX_TEXT_LENGTH,
+  DEFAULT_ANNOUNCEMENT,
   DEFAULT_CLOSED_MESSAGE,
   DEFAULT_DELIVERY_REGIONS,
   DEFAULT_PUBLIC_STORE_SETTINGS,
   DEFAULT_STORE_SETTINGS,
+  isValidAnnouncementLink,
   type AdminStoreSettingsResponse,
   type DeliveryRegionRate,
   type PaystackStatus,
   type PublicStoreSettings,
   type SettingsChangeEntry,
+  type StoreAnnouncementConfig,
   type StoreNotificationsConfig,
   type StoreSettingsData,
 } from '@/src/lib/storeSettings';
@@ -35,10 +40,12 @@ const ALLOWED_FIELDS = new Set([
   'estimatedDeliveryTime',
   'storeOpen',
   'closedMessage',
+  'announcement',
   'notifications',
 ]);
 
 const ALLOWED_NOTIFICATION_FIELDS = new Set(['newOrder', 'statusUpdate']);
+const ALLOWED_ANNOUNCEMENT_FIELDS = new Set(['enabled', 'text', 'link']);
 const ALLOWED_REGION_FIELDS = new Set(['region', 'fee']);
 
 type MemoryCacheEntry = {
@@ -54,6 +61,7 @@ const currentDbName = () => mongoose.connection.name || 'default';
 const cloneSettings = (data: StoreSettingsData): StoreSettingsData => ({
   ...data,
   deliveryRegions: data.deliveryRegions.map((r) => ({ ...r })),
+  announcement: { ...data.announcement },
   notifications: { ...data.notifications },
   changeHistory: data.changeHistory.map((entry) => ({
     ...entry,
@@ -70,6 +78,7 @@ export function toPublicStoreSettings(settings: StoreSettingsData): PublicStoreS
     estimatedDeliveryTime: settings.estimatedDeliveryTime,
     storeOpen: settings.storeOpen,
     closedMessage: settings.closedMessage,
+    announcement: { ...settings.announcement },
   };
 }
 
@@ -151,6 +160,16 @@ function normalizeRawSettings(raw: Record<string, any> | null | undefined): Stor
       ? raw.closedMessage.trim()
       : DEFAULT_CLOSED_MESSAGE;
 
+  const rawAnnouncement =
+    raw.announcement && typeof raw.announcement === 'object' ? raw.announcement : DEFAULT_ANNOUNCEMENT;
+  const rawAnnouncementLink =
+    typeof rawAnnouncement.link === 'string' ? rawAnnouncement.link.trim() : '';
+  const announcement: StoreAnnouncementConfig = {
+    enabled: typeof rawAnnouncement.enabled === 'boolean' ? rawAnnouncement.enabled : false,
+    text: typeof rawAnnouncement.text === 'string' ? rawAnnouncement.text.trim() : '',
+    link: isValidAnnouncementLink(rawAnnouncementLink) ? rawAnnouncementLink : '',
+  };
+
   const notifications: StoreNotificationsConfig = {
     newOrder: typeof raw.notifications?.newOrder === 'boolean' ? raw.notifications.newOrder : true,
     statusUpdate: typeof raw.notifications?.statusUpdate === 'boolean' ? raw.notifications.statusUpdate : true,
@@ -171,6 +190,7 @@ function normalizeRawSettings(raw: Record<string, any> | null | undefined): Stor
     estimatedDeliveryTime,
     storeOpen,
     closedMessage,
+    announcement,
     notifications,
     changeHistory,
     ...(updatedAt ? { updatedAt } : {}),
@@ -239,6 +259,7 @@ export async function getPublicStoreSettings(): Promise<PublicStoreSettings> {
     return {
       ...DEFAULT_PUBLIC_STORE_SETTINGS,
       deliveryRegions: DEFAULT_PUBLIC_STORE_SETTINGS.deliveryRegions.map((r) => ({ ...r })),
+      announcement: { ...DEFAULT_ANNOUNCEMENT },
     };
   }
 }
@@ -259,6 +280,7 @@ export type StoreSettingsPatch = {
   estimatedDeliveryTime?: string;
   storeOpen?: boolean;
   closedMessage?: string;
+  announcement?: Partial<StoreAnnouncementConfig>;
   notifications?: Partial<StoreNotificationsConfig>;
 };
 
@@ -392,6 +414,60 @@ export function validateStoreSettingsPatch(body: unknown): StoreSettingsPatch {
     patch.closedMessage = trimmed || DEFAULT_CLOSED_MESSAGE;
   }
 
+  if ('announcement' in body) {
+    if (!isPlainObject(body.announcement)) {
+      throw new HttpError(400, 'Announcement settings must be an object');
+    }
+    const annKeys = Object.keys(body.announcement);
+    if (annKeys.length === 0) {
+      throw new HttpError(400, 'Provide at least one announcement setting');
+    }
+    const unknownAnn = annKeys.filter((k) => !ALLOWED_ANNOUNCEMENT_FIELDS.has(k));
+    if (unknownAnn.length > 0) {
+      throw new HttpError(400, `Unknown announcement setting(s): ${unknownAnn.join(', ')}`);
+    }
+    const annPatch: Partial<StoreAnnouncementConfig> = {};
+    if ('enabled' in body.announcement) {
+      if (typeof body.announcement.enabled !== 'boolean') {
+        throw new HttpError(400, 'announcement.enabled must be true or false');
+      }
+      annPatch.enabled = body.announcement.enabled;
+    }
+    if ('text' in body.announcement) {
+      if (typeof body.announcement.text !== 'string') {
+        throw new HttpError(400, 'Announcement text must be a string');
+      }
+      const trimmed = body.announcement.text.trim();
+      if (trimmed.length > ANNOUNCEMENT_MAX_TEXT_LENGTH) {
+        throw new HttpError(
+          400,
+          `Announcement text must be ${ANNOUNCEMENT_MAX_TEXT_LENGTH} characters or fewer`,
+        );
+      }
+      annPatch.text = trimmed;
+    }
+    if ('link' in body.announcement) {
+      if (typeof body.announcement.link !== 'string') {
+        throw new HttpError(400, 'Announcement link must be a string');
+      }
+      const trimmed = body.announcement.link.trim();
+      if (trimmed.length > ANNOUNCEMENT_MAX_LINK_LENGTH) {
+        throw new HttpError(
+          400,
+          `Announcement link must be ${ANNOUNCEMENT_MAX_LINK_LENGTH} characters or fewer`,
+        );
+      }
+      if (!isValidAnnouncementLink(trimmed)) {
+        throw new HttpError(
+          400,
+          'Announcement link must be a relative storefront path (e.g. /products) or an https:// URL',
+        );
+      }
+      annPatch.link = trimmed;
+    }
+    patch.announcement = annPatch;
+  }
+
   if ('notifications' in body) {
     if (!isPlainObject(body.notifications)) {
       throw new HttpError(400, 'Notifications must be an object');
@@ -459,6 +535,38 @@ function diffSettings(before: StoreSettingsData, patch: StoreSettingsPatch): ISe
       });
     }
   }
+  if (patch.announcement) {
+    if (
+      patch.announcement.enabled !== undefined &&
+      patch.announcement.enabled !== before.announcement.enabled
+    ) {
+      changes.push({
+        field: 'announcement.enabled',
+        from: before.announcement.enabled,
+        to: patch.announcement.enabled,
+      });
+    }
+    if (
+      patch.announcement.text !== undefined &&
+      patch.announcement.text !== before.announcement.text
+    ) {
+      changes.push({
+        field: 'announcement.text',
+        from: before.announcement.text,
+        to: patch.announcement.text,
+      });
+    }
+    if (
+      patch.announcement.link !== undefined &&
+      patch.announcement.link !== before.announcement.link
+    ) {
+      changes.push({
+        field: 'announcement.link',
+        from: before.announcement.link,
+        to: patch.announcement.link,
+      });
+    }
+  }
   if (patch.notifications) {
     if (
       patch.notifications.newOrder !== undefined &&
@@ -496,6 +604,16 @@ export async function updateStoreSettings(
   const before = normalizeRawSettings(existingRaw as Record<string, unknown> | null);
   const changes = diffSettings(before, patch);
 
+  const nextAnnouncement: StoreAnnouncementConfig = {
+    enabled: patch.announcement?.enabled ?? before.announcement.enabled,
+    text: patch.announcement?.text ?? before.announcement.text,
+    link: patch.announcement?.link ?? before.announcement.link,
+  };
+
+  if (nextAnnouncement.enabled && !nextAnnouncement.text) {
+    throw new HttpError(400, 'Enter announcement text before enabling the storefront banner');
+  }
+
   const nextNotifications: StoreNotificationsConfig = {
     newOrder: patch.notifications?.newOrder ?? before.notifications.newOrder,
     statusUpdate: patch.notifications?.statusUpdate ?? before.notifications.statusUpdate,
@@ -525,6 +643,7 @@ export async function updateStoreSettings(
     estimatedDeliveryTime: patch.estimatedDeliveryTime ?? before.estimatedDeliveryTime,
     storeOpen: patch.storeOpen ?? before.storeOpen,
     closedMessage: patch.closedMessage ?? before.closedMessage,
+    announcement: nextAnnouncement,
     notifications: nextNotifications,
     changeHistory: nextHistory.slice(0, MAX_HISTORY_ENTRIES),
     updatedAt: new Date(),
