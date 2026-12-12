@@ -97,7 +97,7 @@ const orderSchema = new Schema<IOrder>(
     totalAmount: { type: Number, required: true },
     status: { type: String, enum: ORDER_STATUSES, default: 'pending' },
     paymentStatus: { type: String, enum: PAYMENT_STATUSES, default: 'unpaid' },
-    paymentMethod: { type: String, default: 'Cash on Delivery' },
+    paymentMethod: { type: String, default: 'Paystack' },
     shippingAddress: {
       address: { type: String, required: true },
       city: { type: String, required: true },

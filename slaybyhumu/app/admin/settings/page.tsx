@@ -1,7 +1,9 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback, type KeyboardEvent } from 'react';
+import { Suspense, useState, useEffect, useMemo, useCallback, type KeyboardEvent } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { API_URL } from '@/src/lib/api';
+import AdminDiagnosticsPanel from '@/components/admin/AdminDiagnosticsPanel';
 import { useAuth } from '@/src/context/AuthContext';
 import { useNotification } from '@/src/context/NotificationContext';
 import { useStoreSettings } from '@/src/context/StoreSettingsContext';
@@ -33,7 +35,9 @@ import {
   RotateCcw,
 } from 'lucide-react';
 
-type SettingsTab = 'store' | 'delivery' | 'payment' | 'notifications' | 'account' | 'history';
+type SettingsTab = 'store' | 'delivery' | 'payment' | 'notifications' | 'account' | 'history' | 'diagnostics';
+
+const VALID_TABS = new Set<SettingsTab>(['store', 'delivery', 'payment', 'notifications', 'account', 'history', 'diagnostics']);
 
 const TABS: { id: SettingsTab; label: string; shortLabel: string; icon: typeof Store }[] = [
   { id: 'store', label: 'Storefront', shortLabel: 'Store', icon: Store },
@@ -42,6 +46,7 @@ const TABS: { id: SettingsTab; label: string; shortLabel: string; icon: typeof S
   { id: 'notifications', label: 'Notifications', shortLabel: 'Alerts', icon: Bell },
   { id: 'account', label: 'Admin Account', shortLabel: 'Account', icon: Shield },
   { id: 'history', label: 'Change History', shortLabel: 'History', icon: History },
+  { id: 'diagnostics', label: 'Diagnostics', shortLabel: 'Errors', icon: AlertTriangle },
 ];
 
 type StoreFormState = {
@@ -190,13 +195,25 @@ function AccessibleSwitch({
   );
 }
 
-export default function AdminSettingsPage() {
+function AdminSettingsContent() {
+  const searchParams = useSearchParams();
+  const urlTabParam = searchParams.get('tab');
+  const resolvedUrlTab = urlTabParam && VALID_TABS.has(urlTabParam as SettingsTab) ? (urlTabParam as SettingsTab) : null;
+
   const { refreshUser } = useAuth();
   const { showNotification } = useNotification();
   const { refreshSettings: refreshPublicSettings } = useStoreSettings();
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>('store');
+  const [activeTab, setActiveTab] = useState<SettingsTab>(resolvedUrlTab ?? 'store');
+  const [prevUrlTab, setPrevUrlTab] = useState<SettingsTab | null>(resolvedUrlTab);
   const [pendingTab, setPendingTab] = useState<SettingsTab | null>(null);
+
+  if (resolvedUrlTab !== prevUrlTab) {
+    setPrevUrlTab(resolvedUrlTab);
+    if (resolvedUrlTab) {
+      setActiveTab(resolvedUrlTab);
+    }
+  }
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -392,6 +409,7 @@ export default function AdminSettingsPage() {
       notifications: isNotificationsDirty,
       account: isAccountDirty,
       history: false,
+      diagnostics: false,
     }),
     [isStoreDirty, isDeliveryDirty, isNotificationsDirty, isAccountDirty],
   );
@@ -1527,6 +1545,18 @@ export default function AdminSettingsPage() {
                     )}
                   </section>
                 )}
+
+                {/* System Diagnostics / Error Log Tab */}
+                {activeTab === 'diagnostics' && (
+                  <section
+                    id="settings-panel-diagnostics"
+                    role="tabpanel"
+                    aria-labelledby="settings-tab-diagnostics"
+                    className="p-5 sm:p-6 md:p-8"
+                  >
+                    <AdminDiagnosticsPanel />
+                  </section>
+                )}
               </>
             )}
           </div>
@@ -1582,5 +1612,13 @@ export default function AdminSettingsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function AdminSettingsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminSettingsContent />
+    </Suspense>
   );
 }

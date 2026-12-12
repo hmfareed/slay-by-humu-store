@@ -13,9 +13,7 @@ import {
   LogOut, 
   Menu,
   X,
-  MessageSquare,
   Star,
-  TriangleAlert,
   ExternalLink,
   Store
 } from 'lucide-react';
@@ -31,8 +29,6 @@ const sidebarLinks = [
   { name: 'Orders', href: '/admin/orders', icon: ShoppingCart },
   { name: 'Customers', href: '/admin/customers', icon: Users },
   { name: 'Reviews', href: '/admin/reviews', icon: Star },
-  { name: 'Messages', href: '/admin/messages', icon: MessageSquare },
-  { name: 'Errors', href: '/admin/errors', icon: TriangleAlert },
   { name: 'Settings', href: '/admin/settings', icon: Settings },
 ];
 

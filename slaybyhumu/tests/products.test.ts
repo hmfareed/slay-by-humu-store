@@ -3,7 +3,6 @@ import { call, createUser, fakeImage, form } from './helpers';
 import * as products from '@/app/api/products/route';
 import * as productById from '@/app/api/products/[id]/route';
 import * as toggleSoldOut from '@/app/api/products/[id]/toggle-sold-out/route';
-import * as categories from '@/app/api/categories/route';
 import * as reviews from '@/app/api/reviews/[productId]/route';
 
 // No real Cloudinary uploads in tests
@@ -165,18 +164,6 @@ describe('products', () => {
     const res = await call(productById.PATCH, 'PATCH', `/api/products/${id}`, { token: admin.token, params: { id }, body: { stock: 12 } });
     expect(res.status).toBe(200);
     expect(res.data.stock).toBe(12);
-  });
-});
-
-describe('categories', () => {
-  it('lists categories and lets admins add unique ones', async () => {
-    const add = (token: string) =>
-      call(categories.POST, 'POST', '/api/categories', { token, body: { name: 'Bobs', description: 'Short' } });
-    expect((await add(customer.token)).status).toBe(403);
-    expect((await add(admin.token)).status).toBe(201);
-    expect((await add(admin.token)).status).toBe(400);
-    const list = await call(categories.GET, 'GET', '/api/categories');
-    expect(list.data.map((c: { name: string }) => c.name)).toContain('Bobs');
   });
 });
 

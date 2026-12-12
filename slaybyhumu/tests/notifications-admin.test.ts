@@ -5,7 +5,6 @@ import { Notification, Order, Product } from '@/src/server/models';
 import * as notifications from '@/app/api/notifications/route';
 import * as poll from '@/app/api/notifications/poll/route';
 import * as markRead from '@/app/api/notifications/[id]/read/route';
-import * as messages from '@/app/api/admin/messages/route';
 import * as stats from '@/app/api/admin/stats/route';
 import * as settings from '@/app/api/admin/settings/route';
 import * as orderStatus from '@/app/api/orders/[id]/status/route';
@@ -93,23 +92,6 @@ describe('notifications', () => {
 
     const theirs = (await call(notifications.GET, 'GET', '/api/notifications', { token: other.token })).data;
     expect(theirs[0].isRead).toBe(false);
-  });
-
-  it('admins message one customer or all customers', async () => {
-    const admin = await createUser({ role: 'admin' });
-    const a = await createUser();
-    const b = await createUser();
-    const send = (body: unknown) => call(messages.POST, 'POST', '/api/admin/messages', { token: admin.token, body });
-
-    expect((await call(messages.POST, 'POST', '/api/admin/messages', { token: a.token, body: { title: 't', message: 'm' } })).status).toBe(403);
-    expect((await send({ title: '' })).status).toBe(400);
-    expect((await send({ title: 'Just you', message: 'Hi', targetUserId: a.id })).status).toBe(200);
-    expect((await send({ title: 'Sale', message: 'Big sale', targetUserId: 'all' })).status).toBe(200);
-
-    const titles = async (token: string) =>
-      (await call(notifications.GET, 'GET', '/api/notifications', { token })).data.map((n: { title: string }) => n.title);
-    expect((await titles(a.token)).sort()).toEqual(['Just you', 'Sale']);
-    expect(await titles(b.token)).toEqual(['Sale']);
   });
 });
 

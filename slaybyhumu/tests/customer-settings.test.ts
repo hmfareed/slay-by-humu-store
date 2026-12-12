@@ -14,8 +14,8 @@ import * as register from '@/app/api/users/register/route';
 import * as me from '@/app/api/users/me/route';
 import * as avatar from '@/app/api/users/me/avatar/route';
 import * as orderStatus from '@/app/api/orders/[id]/status/route';
-import * as messages from '@/app/api/admin/messages/route';
 import * as passwordReset from '@/app/api/users/[id]/password-reset/route';
+import { createNotification } from '@/src/server/notifications';
 
 const deleteImages = vi.fn(async (urls: unknown[]) => urls.length);
 vi.mock('@/src/server/cloudinary', () => ({
@@ -118,7 +118,7 @@ describe('customer notification preferences control in-app notifications', () =>
     expect(await Notification.countDocuments({ user: customer.id, type: 'order', title: 'Order Delivered' })).toBe(1);
   });
 
-  it('honors promotions preference for both direct and broadcast store messages, while still delivering account alerts', async () => {
+  it('honors promotions preference for promotional notifications, while still delivering account alerts', async () => {
     const admin = await createUser({ role: 'admin' });
     const optedOut = await registerCustomer();
     const optedIn = await registerCustomer();
@@ -128,19 +128,12 @@ describe('customer notification preferences control in-app notifications', () =>
       body: { notificationPreferences: { orderUpdates: false, promotions: false } },
     });
 
-    // Direct message to opted-out customer is skipped
-    await call(messages.POST, 'POST', '/api/admin/messages', {
-      token: admin.token,
-      body: { title: 'Direct Promo', message: '10% off', targetUserId: optedOut.id },
-    });
+    // Promotional (system) notification to opted-out customer is skipped
+    await createNotification(optedOut.id, 'Direct Promo', '10% off', 'system');
     expect(await Notification.countDocuments({ user: optedOut.id, type: 'system' })).toBe(0);
 
-    // Broadcast message skips opted-out customer, delivers to opted-in customer
-    await call(messages.POST, 'POST', '/api/admin/messages', {
-      token: admin.token,
-      body: { title: 'Flash Sale', message: 'Weekend drop', targetUserId: 'all' },
-    });
-    expect(await Notification.countDocuments({ user: optedOut.id, title: 'Flash Sale' })).toBe(0);
+    // Promotional notification to opted-in customer is delivered
+    await createNotification(optedIn.id, 'Flash Sale', 'Weekend drop', 'system');
     expect(await Notification.countDocuments({ user: optedIn.id, title: 'Flash Sale' })).toBe(1);
 
     // Account security alerts (password reset) are ALWAYS delivered

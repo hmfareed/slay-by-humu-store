@@ -28,12 +28,6 @@ export const PUT = handler<{ id: string }>(async (req, { id }) => {
   const previousStatus = order.status;
   order.status = normalizedStatus;
 
-  // Cash on Delivery orders are paid when they are delivered. Paystack orders
-  // are only ever marked paid by a confirmed Paystack payment.
-  if (normalizedStatus === 'delivered' && order.paymentMethod === 'Cash on Delivery') {
-    order.paymentStatus = 'paid';
-  }
-
   await order.save();
   // Cancelling returns stock; reopening a cancelled paid order takes it again
   await syncOrderStock(order._id);
