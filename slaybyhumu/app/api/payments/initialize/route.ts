@@ -37,6 +37,7 @@ export const POST = handler(async (req) => {
     if (!isOwner && !isGuestHolder) return fail(403, 'Not authorized to pay for this order');
 
     if (order.paymentStatus === 'paid') return fail(400, 'This order is already paid');
+    if (order.paymentStatus === 'refunded') return fail(400, 'This order has been refunded');
     if (order.status === 'cancelled') return fail(400, 'This order has been cancelled');
 
     // ── Paystack fee pass-through ──────────────────────────────────────────

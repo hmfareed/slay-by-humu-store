@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Package, ChevronRight, RefreshCw, Clock, CheckCircle2, Truck, PackageCheck, X } from 'lucide-react';
+import { ArrowLeft, Package, ChevronRight, RefreshCw, Clock, CheckCircle2, Truck, PackageCheck, X, CreditCard, Loader2 } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
 import { useNotification } from '@/src/context/NotificationContext';
 import { useRouter } from 'next/navigation';
@@ -48,6 +48,7 @@ export default function OrdersPage() {
   const [error, setError] = useState('');
   const [expandedOrder, setExpandedOrder] = useState<string | null>(null);
   const [confirmingCancel, setConfirmingCancel] = useState<string | null>(null);
+  const [payingOrderId, setPayingOrderId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'ongoing' | 'shipped' | 'delivered' | 'cancelled'>('ongoing');
 
   useEffect(() => {
@@ -76,6 +77,27 @@ export default function OrdersPage() {
   };
 
   const getStepIndex = (status: string) => STATUS_STEPS.indexOf(status);
+
+  const handleRetryPayment = async (orderId: string) => {
+    setPayingOrderId(orderId);
+    try {
+      const res = await fetch(`${API}/payments/initialize`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.authorization_url) {
+        window.location.assign(data.authorization_url);
+        return;
+      }
+      showNotification(data.message || 'Could not start payment. Please try again.', 'error');
+    } catch {
+      showNotification('Network error while starting payment.', 'error');
+    } finally {
+      setPayingOrderId(null);
+    }
+  };
 
   const handleCancelOrder = async (orderId: string) => {
     try {
@@ -193,6 +215,8 @@ export default function OrdersPage() {
               const isExpanded = expandedOrder === order._id;
               const currentStep = getStepIndex(order.status);
               // Paid orders need a refund, so customers contact the store instead
+              const isUnpaid = (order.paymentStatus || 'unpaid') === 'unpaid';
+              const isPayable = isUnpaid && order.status !== 'cancelled';
               const isCancelable =
                 (order.status === 'pending' || order.status === 'processing') && order.paymentStatus !== 'paid';
 
@@ -228,7 +252,25 @@ export default function OrdersPage() {
                     
                     <div className="flex flex-col items-end gap-2 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
                       {/* Status and Action Badge Row */}
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap justify-end">
+                        {isPayable && (
+                          <button
+                            type="button"
+                            disabled={payingOrderId === order._id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleRetryPayment(order._id);
+                            }}
+                            className="inline-flex items-center gap-1 text-[10px] bg-brand-accent text-white px-2.5 py-1 rounded-full font-sans font-semibold uppercase tracking-widest hover:opacity-90 transition-opacity disabled:opacity-50"
+                          >
+                            {payingOrderId === order._id ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <CreditCard className="w-3 h-3" />
+                            )}
+                            {payingOrderId === order._id ? 'Opening...' : 'Pay Now'}
+                          </button>
+                        )}
                         {isCancelable && (
                           <button 
                             onClick={(e) => {
@@ -338,6 +380,31 @@ export default function OrdersPage() {
                         <span className="font-semibold text-brand-text">Ship to:</span>{' '}
                         {[order.shippingAddress.address, order.shippingAddress.city, order.shippingAddress.region, order.shippingAddress.country].filter(Boolean).join(', ')}
                       </div>
+
+                      {isPayable && (
+                        <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="text-xs font-sans">
+                            <p className="font-semibold text-amber-700 dark:text-amber-400">Payment pending</p>
+                            <p className="text-brand-muted mt-0.5">Complete your Paystack payment so we can prepare and dispatch your order.</p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={payingOrderId === order._id}
+                            onClick={() => void handleRetryPayment(order._id)}
+                            className="btn-gold px-5 py-2.5 text-xs inline-flex items-center justify-center gap-2 shrink-0 disabled:opacity-60"
+                          >
+                            {payingOrderId === order._id ? (
+                              <>
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Redirecting...
+                              </>
+                            ) : (
+                              <>
+                                <CreditCard className="w-3.5 h-3.5" /> Complete Payment
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      )}
 
                     </div>
                   )}
