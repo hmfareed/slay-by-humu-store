@@ -209,7 +209,7 @@ function renderLayout(params: {
 }
 
 type PopulatedOrderItem = {
-  product: { name?: string } | Types.ObjectId | null;
+  product: { _id?: Types.ObjectId; name?: string } | Types.ObjectId | null;
   quantity: number;
   price: number;
 };
@@ -559,6 +559,67 @@ export async function sendOrderStatusEmail(
       ]
     : [];
 
+  // Prompt verified buyers to review each purchased piece once delivered or picked up
+  const reviewableItems: { id: string; name: string; url: string }[] = [];
+  if ((status === 'delivered' || status === 'picked_up') && order.paymentStatus === 'paid') {
+    const base = getSiteBaseUrl();
+    const seen = new Set<string>();
+    for (const item of order.items) {
+      if (item.product && typeof item.product === 'object' && '_id' in item.product && item.product._id) {
+        const id = String(item.product._id);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const productName = 'name' in item.product && item.product.name ? item.product.name : 'Your Hair Piece';
+        reviewableItems.push({
+          id,
+          name: productName,
+          url: `${base}/products/${encodeURIComponent(id)}#reviews`,
+        });
+      }
+    }
+  }
+
+  const reviewInviteHtml =
+    reviewableItems.length > 0
+      ? `
+    <div style="background-color:#FAF8F5;border:1px solid #EAE4DC;border-radius:12px;padding:18px 20px;margin:20px 0 0;">
+      <p style="margin:0 0 6px;font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#B8860B;font-weight:700;">Share Your Experience</p>
+      <p style="margin:0 0 12px;font-size:13px;line-height:1.5;color:#55504A;">
+        Loving your new look? Tap a piece below to leave a Verified Buyer review:
+      </p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+        ${reviewableItems
+          .map(
+            (item) => `<tr>
+          <td style="padding:7px 0;border-top:1px solid #EFECE6;font-size:13px;color:#1A1A1A;font-weight:600;">
+            ${escapeHtml(item.name)}
+          </td>
+          <td align="right" style="padding:7px 0;border-top:1px solid #EFECE6;white-space:nowrap;">
+            <a href="${escapeHtml(item.url)}" style="display:inline-block;color:#B8860B;font-size:12px;font-weight:700;text-decoration:none;">
+              Leave a Review &rarr;
+            </a>
+          </td>
+        </tr>`,
+          )
+          .join('')}
+      </table>
+      ${
+        !order.user
+          ? `<p style="margin:10px 0 0;font-size:11px;color:#736D65;">Checked out as a guest? Save your order to an account to post a Verified Buyer review.</p>`
+          : ''
+      }
+    </div>`
+      : '';
+
+  const reviewInviteTextLines =
+    reviewableItems.length > 0
+      ? [
+          '',
+          'Leave a Verified Buyer review:',
+          ...reviewableItems.map((item) => `- ${item.name}: ${item.url}`),
+        ]
+      : [];
+
   const bodyHtml = `
     <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#3D3A36;">
       Hi ${escapeHtml(name)}, ${escapeHtml(copy.body)}
@@ -569,6 +630,7 @@ export async function sendOrderStatusEmail(
     </div>
     ${fulfillmentHtml}
     ${renderOrderItemsTable(order.items)}
+    ${reviewInviteHtml}
     <p style="margin:24px 0 0;text-align:center;">
       <a href="${escapeHtml(trackUrl)}" style="display:inline-block;background-color:#B8860B;color:#FFFFFF;font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:14px 28px;border-radius:999px;">
         View Order Details
@@ -583,6 +645,7 @@ export async function sendOrderStatusEmail(
     '',
     ...fulfillmentTextLines,
     plainOrderItemsList(order.items),
+    ...reviewInviteTextLines,
     '',
     `View your order: ${trackUrl}`,
   ].join('\n');

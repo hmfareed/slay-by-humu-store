@@ -177,7 +177,7 @@ export default function ProductReviews({ productId }: { productId: string }) {
     : 0;
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 border-t border-brand-text/5 mt-16">
+    <div id="reviews" className="w-full max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 border-t border-brand-text/5 mt-16 scroll-mt-24">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-12 gap-6">
         <div>
           <h2 className="text-3xl font-serif font-bold tracking-tight mb-3">Customer Reviews</h2>
