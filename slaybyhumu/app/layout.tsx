@@ -20,6 +20,7 @@ import PWARegistration from "@/components/PWARegistration";
 import InstallBanner from "@/components/InstallBanner";
 import InstallModal from "@/components/InstallModal";
 import AnnouncementBar from "@/components/AnnouncementBar";
+import MarketingPixels from "@/components/MarketingPixels";
 
 const playfair = Playfair_Display({
   subsets: ["latin"],
@@ -79,6 +80,7 @@ export default async function RootLayout({
       <body className={`${inter.variable} ${playfair.variable} font-sans min-h-full flex flex-col bg-brand-bg text-brand-text transition-colors duration-500`}>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <StoreSettingsProvider initialSettings={publicSettings}>
+            <MarketingPixels />
             <NotificationProvider>
               <PWARegistration />
               <ErrorReporter />

@@ -18,6 +18,7 @@ import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
 import FreeDeliveryProgress from '@/components/FreeDeliveryProgress';
 import { saveGuestOrder } from '@/src/lib/guestOrders';
+import { trackInitiateCheckout } from '@/src/lib/analytics';
 import { computeCouponDiscount, normalizeCouponCode, type CouponType } from '@/src/lib/coupons';
 import { Tag, X, Loader2 } from 'lucide-react';
 import CheckoutDetailsForm, { type CheckoutFormValues } from '@/components/CheckoutDetailsForm';
@@ -107,6 +108,14 @@ export default function CheckoutPage() {
 
   const cartItems = useCartStore((state) => state.items);
   const totalPrice = useCartStore((state) => state.getTotalPrice());
+  const checkoutTracked = useRef(false);
+
+  useEffect(() => {
+    if (checkoutTracked.current || cartItems.length === 0) return;
+    checkoutTracked.current = true;
+    const itemCount = cartItems.reduce((acc, i) => acc + i.quantity, 0);
+    trackInitiateCheckout({ value: totalPrice, itemCount });
+  }, [cartItems, totalPrice]);
 
   // Fill in values the customer hasn't typed over yet
   const prefill = useCallback((values: Partial<CheckoutFormValues>) => {

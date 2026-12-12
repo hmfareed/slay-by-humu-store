@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 import { API_URL } from '@/src/lib/api';
 import { findGuestOrder } from '@/src/lib/guestOrders';
+import { trackPurchase } from '@/src/lib/analytics';
 import { useCartStore } from '@/src/store/cartStore';
 import { motion } from 'framer-motion';
 
@@ -43,6 +44,13 @@ function PaymentSuccessContent() {
           setIsGuestOrder(!!data.order?.isGuest);
           if (data.order?.isGuest && id) {
             setGuestToken(findGuestOrder(id)?.token || '');
+          }
+          if (id) {
+            trackPurchase({
+              orderId: id,
+              orderNumber: data.order?.orderNumber || '',
+              value: Number(data.order?.totalAmount) || 0,
+            });
           }
           clearCart();
           setMessage('Your payment was received successfully. Your order is now being processed.');

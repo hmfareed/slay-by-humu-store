@@ -18,6 +18,12 @@ export type StoreAnnouncementConfig = {
   link: string;
 };
 
+export type StoreAnalyticsConfig = {
+  metaPixelId: string;
+  tiktokPixelId: string;
+  gaMeasurementId: string;
+};
+
 export type PublicStoreSettings = {
   storeName: string;
   contactEmail: string;
@@ -28,6 +34,7 @@ export type PublicStoreSettings = {
   storeOpen: boolean;
   closedMessage: string;
   announcement: StoreAnnouncementConfig;
+  analytics: StoreAnalyticsConfig;
 };
 
 export type SettingsFieldChange = {
@@ -67,6 +74,31 @@ export const DEFAULT_ANNOUNCEMENT: StoreAnnouncementConfig = {
   link: '',
 };
 
+export const DEFAULT_ANALYTICS: StoreAnalyticsConfig = {
+  metaPixelId: '',
+  tiktokPixelId: '',
+  gaMeasurementId: '',
+};
+
+export const META_PIXEL_ID_REGEX = /^\d{5,25}$/;
+export const TIKTOK_PIXEL_ID_REGEX = /^[A-Z0-9]{10,32}$/;
+export const GA4_MEASUREMENT_ID_REGEX = /^G-[A-Z0-9]{6,20}$/;
+
+export function isValidMetaPixelId(value: string): boolean {
+  const v = value.trim();
+  return !v || META_PIXEL_ID_REGEX.test(v);
+}
+
+export function isValidTikTokPixelId(value: string): boolean {
+  const v = value.trim().toUpperCase();
+  return !v || TIKTOK_PIXEL_ID_REGEX.test(v);
+}
+
+export function isValidGaMeasurementId(value: string): boolean {
+  const v = value.trim().toUpperCase();
+  return !v || GA4_MEASUREMENT_ID_REGEX.test(v);
+}
+
 export const ANNOUNCEMENT_MAX_TEXT_LENGTH = 160;
 export const ANNOUNCEMENT_MAX_LINK_LENGTH = 300;
 
@@ -101,6 +133,7 @@ export const DEFAULT_PUBLIC_STORE_SETTINGS: PublicStoreSettings = {
   storeOpen: true,
   closedMessage: DEFAULT_CLOSED_MESSAGE,
   announcement: { ...DEFAULT_ANNOUNCEMENT },
+  analytics: { ...DEFAULT_ANALYTICS },
 };
 
 export const DEFAULT_STORE_SETTINGS: StoreSettingsData = {
