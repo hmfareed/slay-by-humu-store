@@ -10,12 +10,17 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/src/context/AuthContext';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import BrandLogo from '@/components/BrandLogo';
-import { ShoppingBag, User, Menu, ArrowLeft, Bell, CheckCircle2, Loader2 } from 'lucide-react';
+import { ShoppingBag, User, Menu, ArrowLeft, Bell, CheckCircle2, Loader2, MessageCircle, Truck, ShieldCheck } from 'lucide-react';
 import ImageLoupe from '@/components/ImageLoupe';
 import MagneticButton from '@/components/MagneticButton';
 import ProductReviews from '@/components/ProductReviews';
+import RelatedProducts from '@/components/RelatedProducts';
 import { useNotification } from '@/src/context/NotificationContext';
+import { useStoreSettings } from '@/src/context/StoreSettingsContext';
 import { API_URL } from '@/src/lib/api';
+import { SITE_URL } from '@/src/lib/site';
+import { productInquiryMessage, whatsappLink } from '@/src/lib/contact';
+import { formatDeliveryFeeSummary } from '@/src/lib/storeSettings';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
 import { getEffectivePrice } from '@/src/lib/pricing';
@@ -45,6 +50,7 @@ export default function ProductDetail() {
   const router = useRouter();
   const { showNotification } = useNotification();
   const { user } = useAuth();
+  const { settings: storeSettings } = useStoreSettings();
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -102,6 +108,25 @@ export default function ProductDetail() {
 
   const currentPrice = product ? getEffectivePrice(product) : 0;
   const isSoldOut = Boolean(product?.isSoldOut || (product?.stock !== undefined && product.stock <= 0));
+  const lowStockCount =
+    !isSoldOut && product?.stock !== undefined && product.stock > 0 && product.stock <= 3
+      ? product.stock
+      : null;
+  const categoryName =
+    product ? (typeof product.category === 'object' ? product.category.name : product.category) : '';
+  const deliveryFeeSummary = formatDeliveryFeeSummary(storeSettings.deliveryRegions);
+  const whatsappInquiryUrl = product
+    ? whatsappLink(
+        productInquiryMessage({
+          productName: product.name,
+          price: currentPrice,
+          productUrl: `${SITE_URL}/products/${product._id}`,
+          isSoldOut,
+          storeName: storeSettings.storeName,
+        }),
+        storeSettings.contactPhone,
+      )
+    : '';
 
   useEffect(() => {
     const fetchProduct = async () => {
@@ -366,6 +391,12 @@ export default function ProductDetail() {
                 Currently Unavailable
               </span>
             )}
+            {lowStockCount !== null && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-sans font-semibold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/25">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" aria-hidden="true" />
+                {lowStockCount === 1 ? 'Only 1 left — order soon' : `Only ${lowStockCount} left in stock`}
+              </span>
+            )}
           </div>
 
           <div className="prose prose-p:font-sans prose-p:font-light prose-p:text-brand-muted prose-p:leading-relaxed mb-8 border-t border-brand-text/10 pt-8">
@@ -464,12 +495,50 @@ export default function ProductDetail() {
                 </button>
               </MagneticButton>
             )}
+
+            {/* WhatsApp Direct Inquiry Button */}
+            <a
+              href={whatsappInquiryUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full py-3.5 px-5 rounded-2xl border border-brand-text/15 hover:border-emerald-500/50 bg-brand-panel/60 hover:bg-emerald-500/5 text-brand-text transition-all inline-flex items-center justify-center gap-2.5 text-xs font-semibold uppercase tracking-widest"
+            >
+              <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>{isSoldOut ? 'Ask on WhatsApp About Restock' : 'Ask on WhatsApp About This Piece'}</span>
+            </a>
+
+            {/* Delivery Estimate & Checkout Trust Strip */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+              <div className="flex items-start gap-2.5 rounded-xl bg-brand-panel/60 border border-brand-text/5 px-3.5 py-3">
+                <Truck className="w-4 h-4 text-brand-accent shrink-0 mt-0.5" />
+                <div className="text-xs leading-snug">
+                  <p className="font-semibold text-brand-text">
+                    {storeSettings.estimatedDeliveryTime || '3-5 business days'}
+                  </p>
+                  <p className="text-brand-muted text-[11px] mt-0.5">
+                    Ghana delivery · {deliveryFeeSummary}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-2.5 rounded-xl bg-brand-panel/60 border border-brand-text/5 px-3.5 py-3">
+                <ShieldCheck className="w-4 h-4 text-brand-accent shrink-0 mt-0.5" />
+                <div className="text-xs leading-snug">
+                  <p className="font-semibold text-brand-text">Secure Checkout</p>
+                  <p className="text-brand-muted text-[11px] mt-0.5">
+                    Mobile Money &amp; Card via Paystack
+                  </p>
+                </div>
+              </div>
+            </div>
           </div>
         </motion.div>
       </div>
 
       {/* Customer Reviews Section */}
       <ProductReviews productId={product._id} />
+
+      {/* Related Products Section */}
+      <RelatedProducts currentProductId={product._id} category={categoryName} />
 
       {/* Sticky Mobile Add To Bag Bar */}
       <AnimatePresence>

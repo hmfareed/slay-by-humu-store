@@ -9,7 +9,7 @@ import * as orderStatus from '@/app/api/orders/[id]/status/route';
 import * as initialize from '@/app/api/payments/initialize/route';
 import * as register from '@/app/api/users/register/route';
 import * as me from '@/app/api/users/me/route';
-import { contactMessage, formatPhoneDisplay, whatsappLink } from '@/src/lib/contact';
+import { contactMessage, formatPhoneDisplay, productInquiryMessage, whatsappLink } from '@/src/lib/contact';
 import { productJsonLd, productMetadata, type SeoProduct } from '@/src/server/seo';
 
 let wigId: string;
@@ -363,6 +363,22 @@ describe('dynamic store profile helpers (WhatsApp & SEO)', () => {
     expect(contactMessage({ name: 'Ama', message: 'Hi', storeName: 'Humu Atelier' })).toBe(
       'Hi Humu Atelier, this is Ama.\n\nHi',
     );
+    expect(
+      productInquiryMessage({
+        productName: 'Curly Wig',
+        price: 400,
+        productUrl: 'https://slaybyhumu.store/products/123',
+        storeName: 'Humu Atelier',
+      }),
+    ).toBe('Hi Humu Atelier, I have a question about "Curly Wig" (₵400.00).\nhttps://slaybyhumu.store/products/123');
+    expect(
+      productInquiryMessage({
+        productName: 'Curly Wig',
+        price: 400,
+        isSoldOut: true,
+        storeName: 'Humu Atelier',
+      }),
+    ).toBe('Hi Humu Atelier, is "Curly Wig" (₵400.00) going to be restocked soon?');
 
     const product: SeoProduct = {
       _id: { toString: () => '64b000000000000000000001' },
