@@ -75,6 +75,7 @@ type RegionRowState = {
 
 type DeliveryFormState = {
   estimatedDeliveryTime: string;
+  freeDeliveryThresholdInput: string;
   regions: RegionRowState[];
 };
 
@@ -105,10 +106,16 @@ function buildRegionRows(enabledRegions: DeliveryRegionRate[]): RegionRowState[]
 
 function serializeDelivery(form: DeliveryFormState): {
   estimatedDeliveryTime: string;
+  freeDeliveryThreshold: number;
   deliveryRegions: DeliveryRegionRate[];
 } {
+  const parsedThreshold = Number(form.freeDeliveryThresholdInput);
   return {
     estimatedDeliveryTime: form.estimatedDeliveryTime.trim(),
+    freeDeliveryThreshold:
+      form.freeDeliveryThresholdInput.trim() !== '' && Number.isFinite(parsedThreshold) && parsedThreshold > 0
+        ? Math.round(parsedThreshold * 100) / 100
+        : 0,
     deliveryRegions: form.regions
       .filter((r) => r.enabled)
       .map((r) => {
@@ -145,6 +152,11 @@ function formatChangeSummary(change: SettingsFieldChange): string {
       return `WhatsApp / phone: "${String(change.from ?? '')}" → "${String(change.to ?? '')}"`;
     case 'estimatedDeliveryTime':
       return `Estimated delivery: "${String(change.from || 'none')}" → "${String(change.to || 'none')}"`;
+    case 'freeDeliveryThreshold': {
+      const fromVal = Number(change.from) > 0 ? `₵${Number(change.from).toFixed(2)}` : 'Disabled';
+      const toVal = Number(change.to) > 0 ? `₵${Number(change.to).toFixed(2)}` : 'Disabled';
+      return `Free delivery threshold: ${fromVal} → ${toVal}`;
+    }
     case 'notifications.newOrder':
       return `Admin new-order alerts: ${change.to ? 'Enabled' : 'Disabled'}`;
     case 'notifications.statusUpdate':
@@ -255,6 +267,10 @@ function AdminSettingsContent() {
   });
   const [savedDelivery, setSavedDelivery] = useState<DeliveryFormState>({
     estimatedDeliveryTime: DEFAULT_STORE_SETTINGS.estimatedDeliveryTime,
+    freeDeliveryThresholdInput:
+      DEFAULT_STORE_SETTINGS.freeDeliveryThreshold > 0
+        ? String(DEFAULT_STORE_SETTINGS.freeDeliveryThreshold)
+        : '',
     regions: buildRegionRows(DEFAULT_DELIVERY_REGIONS),
   });
   const [savedNotifications, setSavedNotifications] = useState<StoreNotificationsConfig>({
@@ -292,6 +308,10 @@ function AdminSettingsContent() {
     };
     const nextDelivery: DeliveryFormState = {
       estimatedDeliveryTime: data.estimatedDeliveryTime ?? '',
+      freeDeliveryThresholdInput:
+        typeof data.freeDeliveryThreshold === 'number' && data.freeDeliveryThreshold > 0
+          ? String(data.freeDeliveryThreshold)
+          : '',
       regions: buildRegionRows(
         Array.isArray(data.deliveryRegions) && data.deliveryRegions.length > 0
           ? data.deliveryRegions
@@ -397,6 +417,7 @@ function AdminSettingsContent() {
   const isDeliveryDirty = useMemo(
     () =>
       deliveryForm.estimatedDeliveryTime !== savedDelivery.estimatedDeliveryTime ||
+      deliveryForm.freeDeliveryThresholdInput !== savedDelivery.freeDeliveryThresholdInput ||
       deliveryForm.regions.some(
         (r, i) =>
           r.enabled !== savedDelivery.regions[i]?.enabled ||
@@ -593,6 +614,14 @@ function AdminSettingsContent() {
       }
     }
 
+    if (deliveryForm.freeDeliveryThresholdInput.trim() !== '') {
+      const thresh = Number(deliveryForm.freeDeliveryThresholdInput);
+      if (!Number.isFinite(thresh) || thresh < 0) {
+        showNotification('Free delivery threshold must be 0 or greater', 'error');
+        return;
+      }
+    }
+
     const payload = serializeDelivery(deliveryForm);
     setSaving((s) => ({ ...s, delivery: true }));
     try {
@@ -608,6 +637,10 @@ function AdminSettingsContent() {
       }
       const nextDelivery: DeliveryFormState = {
         estimatedDeliveryTime: data.estimatedDeliveryTime ?? '',
+        freeDeliveryThresholdInput:
+          typeof data.freeDeliveryThreshold === 'number' && data.freeDeliveryThreshold > 0
+            ? String(data.freeDeliveryThreshold)
+            : '',
         regions: buildRegionRows(data.deliveryRegions ?? []),
       };
       setSavedDelivery(nextDelivery);
@@ -1143,21 +1176,44 @@ function AdminSettingsContent() {
                       )}
                     </div>
 
-                    <div>
-                      <label htmlFor="estimated-delivery-time" className={labelClass}>
-                        Estimated Delivery Window
-                      </label>
-                      <input
-                        id="estimated-delivery-time"
-                        type="text"
-                        maxLength={120}
-                        value={deliveryForm.estimatedDeliveryTime}
-                        onChange={(e) =>
-                          setDeliveryForm((f) => ({ ...f, estimatedDeliveryTime: e.target.value }))
-                        }
-                        placeholder="e.g. 24-48 hours (Accra), 2-4 business days (other regions)"
-                        className={inputClass}
-                      />
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                      <div>
+                        <label htmlFor="estimated-delivery-time" className={labelClass}>
+                          Estimated Delivery Window
+                        </label>
+                        <input
+                          id="estimated-delivery-time"
+                          type="text"
+                          maxLength={120}
+                          value={deliveryForm.estimatedDeliveryTime}
+                          onChange={(e) =>
+                            setDeliveryForm((f) => ({ ...f, estimatedDeliveryTime: e.target.value }))
+                          }
+                          placeholder="e.g. 24-48 hours (Accra), 2-4 business days"
+                          className={inputClass}
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="free-delivery-threshold" className={labelClass}>
+                          Free Delivery Over (₵) <span className="font-normal text-zinc-400 normal-case">(optional)</span>
+                        </label>
+                        <input
+                          id="free-delivery-threshold"
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={deliveryForm.freeDeliveryThresholdInput}
+                          onChange={(e) =>
+                            setDeliveryForm((f) => ({ ...f, freeDeliveryThresholdInput: e.target.value }))
+                          }
+                          placeholder="e.g. 1500 (leave blank to disable)"
+                          className={inputClass + ' font-mono tabular-nums'}
+                        />
+                        <p className="text-[11px] text-zinc-500 mt-1.5">
+                          Shows a live progress bar in Cart &amp; Checkout and automatically waives delivery fees once reached.
+                        </p>
+                      </div>
                     </div>
 
                     {/* Bulk helpers */}

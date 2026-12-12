@@ -463,3 +463,49 @@ describe('storefront announcement bar settings', () => {
     });
   });
 });
+
+describe('free delivery threshold setting and server checkout enforcement', () => {
+  const guest = { name: 'Ama', email: 'ama@example.com', phone: '0241234567' };
+
+  it('validates freeDeliveryThreshold and waives delivery fee once items subtotal reaches it', async () => {
+    const admin = await createUser({ role: 'admin', name: 'Humu Owner' });
+    const put = (body: unknown) =>
+      call(adminSettings.PUT, 'PUT', '/api/admin/settings', { token: admin.token, body });
+
+    expect((await put({ freeDeliveryThreshold: -10 })).status).toBe(400);
+    expect((await put({ freeDeliveryThreshold: '1000' })).status).toBe(400);
+
+    const saved = await put({
+      freeDeliveryThreshold: 1000,
+      deliveryRegions: [{ region: 'Greater Accra', fee: 45 }],
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.data.freeDeliveryThreshold).toBe(1000);
+
+    const pub = await call(publicSettings.GET, 'GET', '/api/settings');
+    expect(pub.status).toBe(200);
+    expect(pub.data.freeDeliveryThreshold).toBe(1000);
+
+    // Order below threshold (₵500 < ₵1000) pays full ₵45 region delivery fee
+    const below = await call(orders.POST, 'POST', '/api/orders', {
+      body: {
+        contact: guest,
+        shippingAddress: { address: '12 Oxford St', city: 'Accra', region: 'Greater Accra' },
+        items: [{ product: wigId, quantity: 1 }],
+      },
+    });
+    expect(below.status).toBe(201);
+    expect(below.data.order).toMatchObject({ subtotal: 500, deliveryFee: 45, totalAmount: 545 });
+
+    // Order meeting threshold (₵1000 >= ₵1000) automatically gets free delivery (₵0)
+    const unlocked = await call(orders.POST, 'POST', '/api/orders', {
+      body: {
+        contact: guest,
+        shippingAddress: { address: '12 Oxford St', city: 'Accra', region: 'Greater Accra' },
+        items: [{ product: wigId, quantity: 2 }],
+      },
+    });
+    expect(unlocked.status).toBe(201);
+    expect(unlocked.data.order).toMatchObject({ subtotal: 1000, deliveryFee: 0, totalAmount: 1000 });
+  });
+});

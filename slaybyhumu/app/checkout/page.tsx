@@ -13,9 +13,10 @@ import { useStoreSettings } from '@/src/context/StoreSettingsContext';
 import { API_URL } from '@/src/lib/api';
 import { SITE_NAME } from '@/src/lib/site';
 import { whatsappLink } from '@/src/lib/contact';
-import { DEFAULT_CLOSED_MESSAGE, findRegionRate } from '@/src/lib/storeSettings';
+import { DEFAULT_CLOSED_MESSAGE, computeDeliveryFee, findRegionRate } from '@/src/lib/storeSettings';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
+import FreeDeliveryProgress from '@/components/FreeDeliveryProgress';
 import { saveGuestOrder } from '@/src/lib/guestOrders';
 import { computeCouponDiscount, normalizeCouponCode, type CouponType } from '@/src/lib/coupons';
 import { Tag, X, Loader2 } from 'lucide-react';
@@ -171,7 +172,9 @@ export default function CheckoutPage() {
     () => findRegionRate(storeSettings.deliveryRegions, details.delivery.region),
     [storeSettings.deliveryRegions, details.delivery.region],
   );
-  const deliveryFee = selectedRegionRate ? selectedRegionRate.fee : 0;
+  const rawRegionFee = selectedRegionRate ? selectedRegionRate.fee : 0;
+  const deliveryFee = computeDeliveryFee(rawRegionFee, totalPrice, storeSettings.freeDeliveryThreshold);
+  const deliveryWaivedByThreshold = Boolean(selectedRegionRate && rawRegionFee > 0 && deliveryFee === 0);
 
   // Promo code discount: recomputes live if cart subtotal or selected region changes
   const activeCoupon =
@@ -706,6 +709,9 @@ export default function CheckoutPage() {
                 ))}
               </div>
 
+              {/* Free Delivery Threshold Progress */}
+              <FreeDeliveryProgress subtotal={totalPrice} className="mb-6" />
+
               {/* Promo Code Box */}
               <div className="border-t border-brand-text/10 pt-6 mb-6 font-sans">
                 {activeCoupon ? (
@@ -791,11 +797,20 @@ export default function CheckoutPage() {
                     ) : null}
                   </span>
                   <span>
-                    {selectedRegionRate
-                      ? deliveryFee > 0
-                        ? `₵${deliveryFee.toFixed(2)}`
-                        : 'Free'
-                      : 'Select region'}
+                    {selectedRegionRate ? (
+                      deliveryWaivedByThreshold ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="line-through opacity-50 text-xs">₵{rawRegionFee.toFixed(2)}</span>
+                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Free</span>
+                        </span>
+                      ) : deliveryFee > 0 ? (
+                        `₵${deliveryFee.toFixed(2)}`
+                      ) : (
+                        'Free'
+                      )
+                    ) : (
+                      'Select region'
+                    )}
                   </span>
                 </div>
                 {/* Promo discount */}

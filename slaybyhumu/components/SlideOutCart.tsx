@@ -7,9 +7,10 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useNotification } from '@/src/context/NotificationContext';
 import { useStoreSettings } from '@/src/context/StoreSettingsContext';
-import { DEFAULT_CLOSED_MESSAGE, formatDeliveryFeeSummary } from '@/src/lib/storeSettings';
+import { DEFAULT_CLOSED_MESSAGE, formatDeliveryFeeSummary, getFreeDeliveryProgress } from '@/src/lib/storeSettings';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
+import FreeDeliveryProgress from '@/components/FreeDeliveryProgress';
 
 export default function SlideOutCart() {
   const items = useCartStore((state) => state.items);
@@ -151,33 +152,41 @@ export default function SlideOutCart() {
         </div>
 
         {/* Footer */}
-        {items.length > 0 && (
-          <div className="p-6 md:p-8 bg-brand-panel border-t border-brand-text/5">
-            <div className="flex justify-between text-xl font-medium mb-6 text-brand-text">
-              <span className="font-sans font-light">Subtotal</span>
-              <span className="tracking-tighter">₵{getTotalPrice().toFixed(2)}</span>
-            </div>
-            
-            <p className="font-sans text-brand-muted text-xs tracking-widest uppercase mb-6 flex justify-between">
-              <span>Delivery (by region)</span>
-              <span>{deliverySummary}</span>
-            </p>
+        {items.length > 0 && (() => {
+          const subtotal = getTotalPrice();
+          const freeDelivery = getFreeDeliveryProgress(subtotal, storeSettings.freeDeliveryThreshold);
+          return (
+            <div className="p-6 md:p-8 bg-brand-panel border-t border-brand-text/5">
+              <FreeDeliveryProgress subtotal={subtotal} className="mb-5" />
 
-            {isStoreClosed ? (
-              <div role="alert" className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3.5 text-xs font-sans text-brand-text text-center">
-                <p className="font-semibold">Checkout temporarily paused</p>
-                <p className="text-brand-muted mt-1">{storeSettings.closedMessage || DEFAULT_CLOSED_MESSAGE}</p>
+              <div className="flex justify-between text-xl font-medium mb-6 text-brand-text">
+                <span className="font-sans font-light">Subtotal</span>
+                <span className="tracking-tighter">₵{subtotal.toFixed(2)}</span>
               </div>
-            ) : (
-              <button 
-                onClick={checkout}
-                className="w-full btn-gold py-5 shadow-soft rounded-none text-brand-bg font-sans uppercase tracking-widest text-sm"
-              >
-                Proceed to Checkout
-              </button>
-            )}
-          </div>
-        )}
+              
+              <p className="font-sans text-brand-muted text-xs tracking-widest uppercase mb-6 flex justify-between">
+                <span>Delivery (by region)</span>
+                <span className={freeDelivery.unlocked ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : ''}>
+                  {freeDelivery.unlocked ? 'Free' : deliverySummary}
+                </span>
+              </p>
+
+              {isStoreClosed ? (
+                <div role="alert" className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3.5 text-xs font-sans text-brand-text text-center">
+                  <p className="font-semibold">Checkout temporarily paused</p>
+                  <p className="text-brand-muted mt-1">{storeSettings.closedMessage || DEFAULT_CLOSED_MESSAGE}</p>
+                </div>
+              ) : (
+                <button 
+                  onClick={checkout}
+                  className="w-full btn-gold py-5 shadow-soft rounded-none text-brand-bg font-sans uppercase tracking-widest text-sm"
+                >
+                  Proceed to Checkout
+                </button>
+              )}
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

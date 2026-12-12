@@ -7,11 +7,12 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Minus, Plus, Trash2, ShoppingBag, ArrowRight } from 'lucide-react';
 import { useNotification } from '@/src/context/NotificationContext';
 import { useStoreSettings } from '@/src/context/StoreSettingsContext';
-import { DEFAULT_CLOSED_MESSAGE, formatDeliveryFeeSummary } from '@/src/lib/storeSettings';
+import { DEFAULT_CLOSED_MESSAGE, formatDeliveryFeeSummary, getFreeDeliveryProgress } from '@/src/lib/storeSettings';
 import { API_URL } from '@/src/lib/api';
 import { hasSession } from '@/src/lib/session';
 import { getOptimizedImageUrl } from '@/src/lib/images';
 import PriceDisplay from '@/components/PriceDisplay';
+import FreeDeliveryProgress from '@/components/FreeDeliveryProgress';
 
 export default function CartPage() {
   const items = useCartStore((s) => s.items);
@@ -24,6 +25,7 @@ export default function CartPage() {
   const { showNotification } = useNotification();
   const { settings: storeSettings } = useStoreSettings();
   const deliverySummary = formatDeliveryFeeSummary(storeSettings.deliveryRegions);
+  const freeDeliveryUnlocked = getFreeDeliveryProgress(totalPrice, storeSettings.freeDeliveryThreshold).unlocked;
   const isStoreClosed = !storeSettings.storeOpen;
 
   const [mounted, setMounted] = useState(false);
@@ -228,6 +230,8 @@ export default function CartPage() {
             >
               <h3 className="text-lg font-serif font-bold tracking-tight mb-5">Order Summary</h3>
 
+              <FreeDeliveryProgress subtotal={totalPrice} className="mb-5" />
+
               <div className="space-y-3 text-sm font-sans mb-5">
                 <div className="flex justify-between text-brand-muted">
                   <span>Subtotal ({totalItems} pieces)</span>
@@ -235,7 +239,9 @@ export default function CartPage() {
                 </div>
                 <div className="flex justify-between text-brand-muted">
                   <span>Delivery (by region)</span>
-                  <span className="text-brand-text font-medium">{deliverySummary}</span>
+                  <span className={freeDeliveryUnlocked ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-brand-text font-medium'}>
+                    {freeDeliveryUnlocked ? 'Free' : deliverySummary}
+                  </span>
                 </div>
               </div>
 
