@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Package, ChevronRight, RefreshCw, Clock, CheckCircle2, Truck, PackageCheck, X, CreditCard, Loader2 } from 'lucide-react';
+import { ArrowLeft, Package, ChevronRight, RefreshCw, Clock, CheckCircle2, Truck, PackageCheck, X, CreditCard, Loader2, type LucideIcon } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
 import { useNotification } from '@/src/context/NotificationContext';
 import { useRouter } from 'next/navigation';
@@ -32,7 +32,7 @@ interface Order {
 }
 
 const STATUS_STEPS = ['pending', 'processing', 'shipped', 'picked_up', 'delivered'];
-const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; icon: any }> = {
+const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; icon: LucideIcon }> = {
   pending: { label: 'Pending', color: 'text-amber-600', bg: 'bg-amber-500/10', icon: Clock },
   processing: { label: 'Processing', color: 'text-indigo-600', bg: 'bg-indigo-500/10', icon: RefreshCw },
   shipped: { label: 'Shipped', color: 'text-blue-600', bg: 'bg-blue-500/10', icon: Truck },
@@ -53,15 +53,7 @@ export default function OrdersPage() {
   const [payingOrderId, setPayingOrderId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'ongoing' | 'shipped' | 'delivered' | 'cancelled'>('ongoing');
 
-  useEffect(() => {
-    if (!authLoading && !isLoggedIn) {
-      router.push('/login');
-      return;
-    }
-    if (isLoggedIn) fetchOrders();
-  }, [isLoggedIn, authLoading]);
-
-  const fetchOrders = async () => {
+  const fetchOrders = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
@@ -76,7 +68,35 @@ export default function OrdersPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!authLoading && !isLoggedIn) {
+      router.push('/login');
+      return;
+    }
+    if (!isLoggedIn) return;
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch(`${API}/orders`);
+        if (!active) return;
+        if (res.ok) {
+          setOrders(await res.json());
+          setError('');
+        } else {
+          setError('Failed to load orders');
+        }
+      } catch {
+        if (active) setError('Network error. Please try again.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isLoggedIn, authLoading, router]);
 
   const getStepIndex = (status: string) => STATUS_STEPS.indexOf(status);
 
@@ -114,7 +134,7 @@ export default function OrdersPage() {
         const err = await res.json();
         showNotification(err.message || 'Failed to cancel order', 'error');
       }
-    } catch (err) {
+    } catch {
       showNotification('Network error. Unable to cancel order.', 'error');
     }
   };
