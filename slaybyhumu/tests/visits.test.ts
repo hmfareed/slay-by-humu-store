@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { call, createUser } from './helpers';
-import { Visit } from '@/src/server/models';
+import { Order, Product, Visit } from '@/src/server/models';
+import * as orders from '@/app/api/orders/route';
 import { describeDevice, visitSource, visitStats } from '@/src/server/visits';
 import * as visits from '@/app/api/visits/route';
 import * as adminVisits from '@/app/api/admin/visits/route';
@@ -202,5 +203,68 @@ describe('admin Visitors page API', () => {
 
     expect((await call(adminVisits.GET, 'GET', '/api/admin/visits', { token: customer.token })).status).toBe(403);
     expect((await call(adminVisitLog.GET, 'GET', '/api/admin/visits/log')).status).toBe(401);
+  });
+});
+
+describe('naming visitors who have ordered', () => {
+  const delivery = { address: '12 Oxford St, Osu', city: 'Accra', region: 'Greater Accra' };
+  let productId: string;
+
+  beforeEach(async () => {
+    await Order.deleteMany({});
+    productId ??= (await Product.create({ name: 'Bob wig', description: 'x', price: 300, category: 'Wigs', stock: 1000 }))._id.toString();
+  });
+
+  const order = (body: Record<string, unknown>, token?: string) =>
+    call(orders.POST, 'POST', '/api/orders', {
+      token,
+      body: { items: [{ product: productId, quantity: 1 }], shippingAddress: delivery, ...body },
+    });
+  const today = () => new Date().toISOString().slice(0, 10);
+
+  it("remembers which browser an order came from, without sending it back", async () => {
+    const visitorId = id();
+    const placed = await order({ contact: { name: 'Efua Asante', phone: '0244111222' }, visitorId });
+    expect(placed.status).toBe(201);
+    expect(placed.data.order.visitorId).toBeUndefined();
+    expect((await Order.findById(placed.data.order._id).select('+visitorId'))?.visitorId).toBe(visitorId);
+
+    // Made-up IDs are ignored
+    const odd = await order({ contact: { name: 'Kojo', phone: '0244333444' }, visitorId: { $gt: '' } });
+    expect((await Order.findById(odd.data.order._id).select('+visitorId'))?.visitorId).toBeUndefined();
+  });
+
+  it("names a guest buyer's visits from that browser, including the ones before they ordered", async () => {
+    const admin = await createUser({ role: 'admin' });
+    const guestBrowser = id();
+    const otherBrowser = id();
+    await view({ sessionId: id(), visitorId: guestBrowser, path: '/products' });
+    await view({ sessionId: id(), visitorId: otherBrowser, path: '/' });
+    await order({ contact: { name: 'Efua Asante', email: 'efua@example.com', phone: '0244111222' }, visitorId: guestBrowser });
+    await view({ sessionId: id(), visitorId: guestBrowser, path: '/track-order' });
+
+    const res = await call(adminVisitLog.GET, 'GET', `/api/admin/visits/log?date=${today()}`, { token: admin.token });
+    const named = res.data.visits.filter((v: { guest: { name: string } | null }) => v.guest?.name === 'Efua Asante');
+    expect(named).toHaveLength(2);
+    expect(named[0]).toMatchObject({ customer: null, signedIn: false, guest: { search: 'efua@example.com' } });
+    const anonymous = res.data.visits.find((v: { landingPage: string }) => v.landingPage === '/');
+    expect(anonymous).toMatchObject({ customer: null, guest: null });
+
+    const stats = await call(adminVisits.GET, 'GET', '/api/admin/visits', { token: admin.token });
+    expect(stats.data.people).toEqual({ customers: 0, guests: 2, anonymous: 1 });
+  });
+
+  it('recognises a customer browsing signed out, from an order they placed on that browser', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const customer = await createUser({ name: 'Akua Boateng' });
+    const browser = id();
+    await order({ contact: { name: 'Akua Boateng', phone: '0244555666' }, visitorId: browser }, customer.token);
+    await view({ sessionId: id(), visitorId: browser, path: '/wishlist' });
+
+    const res = await call(adminVisitLog.GET, 'GET', `/api/admin/visits/log?date=${today()}`, { token: admin.token });
+    expect(res.data.visits[0]).toMatchObject({ customer: { _id: customer.id, name: 'Akua Boateng' }, signedIn: false, guest: null });
+
+    const stats = await call(adminVisits.GET, 'GET', '/api/admin/visits', { token: admin.token });
+    expect(stats.data.people).toEqual({ customers: 1, guests: 0, anonymous: 0 });
   });
 });

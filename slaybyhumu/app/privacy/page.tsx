@@ -91,7 +91,8 @@ export default async function PrivacyPolicyPage() {
                 <strong>Visits:</strong> when you browse the site, we record which pages you open and when, your type of device (for
                 example &ldquo;Apple iPhone&rdquo;) with its operating system and browser, the site or app that sent you to us, and your
                 approximate city and country. Our hosting provider works out the location from your IP address; we don&apos;t store the
-                address itself. If you&apos;re signed in, the visit is linked to your account.
+                address itself. If you&apos;re signed in, or once you place an order from that device (with or without an account),
+                your visits from it are linked to your account or to the name and contact details you checked out with.
               </li>
             </List>
           </Section>

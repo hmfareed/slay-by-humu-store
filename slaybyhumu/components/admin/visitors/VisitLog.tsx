@@ -13,6 +13,7 @@ import {
   MapPin,
   UserRound,
   Repeat,
+  ShoppingBag,
 } from 'lucide-react';
 import {
   countryName,
@@ -58,16 +59,46 @@ function VisitRow({ visit }: { visit: LoggedVisit }) {
               <UserRound size={13} className="text-[#A8853F] dark:text-[#C5A059]" />
               <span className="truncate">{visit.customer.name}</span>
             </Link>
+          ) : visit.guest ? (
+            <Link
+              href={visit.guest.search ? `/admin/orders?search=${encodeURIComponent(visit.guest.search)}` : '/admin/customers'}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-900 dark:text-white hover:text-[#A8853F] dark:hover:text-[#C5A059]"
+            >
+              <ShoppingBag size={13} className="text-[#A8853F] dark:text-[#C5A059]" />
+              <span className="truncate">{visit.guest.name}</span>
+            </Link>
           ) : (
             <p className="text-sm text-zinc-700 dark:text-zinc-300">
-              Guest <span className="font-mono text-[11px] text-zinc-400">#{visit.visitor}</span>
+              Visitor <span className="font-mono text-[11px] text-zinc-400">#{visit.visitor}</span>
             </p>
           )}
-          {visit.returning && (
-            <span className="inline-flex items-center gap-1 mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-              <Repeat size={10} /> Returning
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[10px] font-semibold uppercase tracking-wider">
+            <span
+              className="text-zinc-400"
+              title={
+                visit.customer && !visit.signedIn
+                  ? 'Not signed in during this visit; known from an order placed on this browser'
+                  : visit.guest
+                    ? 'Checked out as a guest on this browser'
+                    : visit.customer
+                      ? undefined
+                      : 'Hasn’t signed in or ordered on this browser'
+              }
+            >
+              {visit.customer
+                ? visit.signedIn
+                  ? 'Customer'
+                  : 'Customer · signed out'
+                : visit.guest
+                  ? 'Guest buyer'
+                  : 'Not identified'}
             </span>
-          )}
+            {visit.returning && (
+              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+                <Repeat size={10} /> Returning
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="col-start-2 md:col-start-auto min-w-0">

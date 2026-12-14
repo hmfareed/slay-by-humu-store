@@ -1,7 +1,7 @@
 import { userAgent } from 'next/server';
 import { Types } from 'mongoose';
 import { cleanPath, scrub } from './errorLog';
-import { MAX_VISIT_PAGES, Visit, type DeviceType, type IVisit } from './models';
+import { MAX_VISIT_PAGES, Order, Visit, type DeviceType, type IVisit } from './models';
 import { VISIT_IDLE_MINUTES } from '@/src/lib/visits';
 
 // Records storefront visits for the admin Visitors page, and sums them up.
@@ -220,57 +220,96 @@ export async function visitStats(days: number, now = new Date()) {
   const today = startOfDay(now);
   const from = new Date(today.getTime() - (days - 1) * DAY_MS);
 
-  const [result] = await Visit.aggregate([
-    { $match: { startedAt: { $gte: from } } },
-    {
-      $facet: {
-        totals: [
-          {
-            $group: {
-              _id: '$visitorId',
-              visits: { $sum: 1 },
-              pageViews: { $sum: '$pageViews' },
-              returningVisits: { $sum: { $cond: ['$returning', 1, 0] } },
-              bounces: { $sum: { $cond: [{ $lte: ['$pageViews', 1] }, 1, 0] } },
-              duration: { $sum: { $subtract: ['$lastSeenAt', '$startedAt'] } },
+  const [[result], peopleRows] = await Promise.all([
+    Visit.aggregate([
+      { $match: { startedAt: { $gte: from } } },
+      {
+        $facet: {
+          totals: [
+            {
+              $group: {
+                _id: '$visitorId',
+                visits: { $sum: 1 },
+                pageViews: { $sum: '$pageViews' },
+                returningVisits: { $sum: { $cond: ['$returning', 1, 0] } },
+                bounces: { $sum: { $cond: [{ $lte: ['$pageViews', 1] }, 1, 0] } },
+                duration: { $sum: { $subtract: ['$lastSeenAt', '$startedAt'] } },
+              },
             },
-          },
-          {
-            $group: {
-              _id: null,
-              visitors: { $sum: 1 },
-              visits: { $sum: '$visits' },
-              pageViews: { $sum: '$pageViews' },
-              returningVisits: { $sum: '$returningVisits' },
-              bounces: { $sum: '$bounces' },
-              duration: { $sum: '$duration' },
+            {
+              $group: {
+                _id: null,
+                visitors: { $sum: 1 },
+                visits: { $sum: '$visits' },
+                pageViews: { $sum: '$pageViews' },
+                returningVisits: { $sum: '$returningVisits' },
+                bounces: { $sum: '$bounces' },
+                duration: { $sum: '$duration' },
+              },
             },
-          },
-        ],
-        daily: [
-          {
-            $group: {
-              _id: { day: { $dateToString: { format: '%Y-%m-%d', date: '$startedAt' } }, visitor: '$visitorId' },
-              visits: { $sum: 1 },
-              pageViews: { $sum: '$pageViews' },
+          ],
+          daily: [
+            {
+              $group: {
+                _id: { day: { $dateToString: { format: '%Y-%m-%d', date: '$startedAt' } }, visitor: '$visitorId' },
+                visits: { $sum: 1 },
+                pageViews: { $sum: '$pageViews' },
+              },
             },
-          },
-          { $group: { _id: '$_id.day', visitors: { $sum: 1 }, visits: { $sum: '$visits' }, pageViews: { $sum: '$pageViews' } } },
-        ],
-        devices: [{ $group: { _id: '$deviceType', visits: { $sum: 1 } } }, { $sort: { visits: -1 } }],
-        deviceNames: [{ $group: { _id: '$deviceName', visits: { $sum: 1 } } }, { $sort: { visits: -1, _id: 1 } }, { $limit: 8 }],
-        sources: [{ $group: { _id: '$source', visits: { $sum: 1 } } }, { $sort: { visits: -1, _id: 1 } }, { $limit: 8 }],
-        countries: [{ $group: { _id: '$country', visits: { $sum: 1 } } }, { $sort: { visits: -1, _id: 1 } }, { $limit: 8 }],
-        pages: [
-          { $unwind: '$pages' },
-          { $match: { 'pages.at': { $gte: from } } },
-          { $group: { _id: '$pages.path', visits: { $sum: 1 } } },
-          { $sort: { visits: -1, _id: 1 } },
-          { $limit: 8 },
-        ],
+            { $group: { _id: '$_id.day', visitors: { $sum: 1 }, visits: { $sum: '$visits' }, pageViews: { $sum: '$pageViews' } } },
+          ],
+          devices: [{ $group: { _id: '$deviceType', visits: { $sum: 1 } } }, { $sort: { visits: -1 } }],
+          deviceNames: [{ $group: { _id: '$deviceName', visits: { $sum: 1 } } }, { $sort: { visits: -1, _id: 1 } }, { $limit: 8 }],
+          sources: [{ $group: { _id: '$source', visits: { $sum: 1 } } }, { $sort: { visits: -1, _id: 1 } }, { $limit: 8 }],
+          countries: [{ $group: { _id: '$country', visits: { $sum: 1 } } }, { $sort: { visits: -1, _id: 1 } }, { $limit: 8 }],
+          pages: [
+            { $unwind: '$pages' },
+            { $match: { 'pages.at': { $gte: from } } },
+            { $group: { _id: '$pages.path', visits: { $sum: 1 } } },
+            { $sort: { visits: -1, _id: 1 } },
+            { $limit: 8 },
+          ],
+        },
       },
-    },
+    ]),
+
+    // Who the visits were from: signed in, or from a browser a customer or a
+    // guest has ordered from (see whoVisited), or not known
+    Visit.aggregate([
+      { $match: { startedAt: { $gte: from } } },
+      {
+        $lookup: {
+          from: Order.collection.name,
+          localField: 'visitorId',
+          foreignField: 'visitorId',
+          pipeline: [{ $project: { user: 1 } }],
+          as: 'orders',
+        },
+      },
+      {
+        $group: {
+          _id: {
+            $switch: {
+              branches: [
+                { case: { $gt: ['$user', null] }, then: 'customer' },
+                { case: { $gt: [{ $size: { $filter: { input: '$orders', cond: { $gt: ['$$this.user', null] } } } }, 0] }, then: 'customer' },
+                { case: { $gt: [{ $size: '$orders' }, 0] }, then: 'guest' },
+              ],
+              default: 'anonymous',
+            },
+          },
+          visits: { $sum: 1 },
+        },
+      },
+    ]),
   ]);
+
+  const people = { customers: 0, guests: 0, anonymous: 0 };
+  for (const row of peopleRows as Count[]) {
+    if (row._id === 'customer') people.customers = row.visits;
+    else if (row._id === 'guest') people.guests = row.visits;
+    else people.anonymous += row.visits;
+  }
 
   const totals = result.totals[0] ?? { visitors: 0, visits: 0, pageViews: 0, returningVisits: 0, bounces: 0, duration: 0 };
   const byDay = new Map<string, { visits: number; visitors: number; pageViews: number }>(
@@ -305,6 +344,7 @@ export async function visitStats(days: number, now = new Date()) {
     deviceNames: list(result.deviceNames, 'name'),
     sources: list(result.sources, 'source'),
     countries: list(result.countries, 'country'),
+    people,
     pages: result.pages.map((row: Count) => ({ path: row._id, views: row.visits })),
   };
 }
@@ -313,6 +353,46 @@ export const isDay = (value: unknown): value is string =>
   typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
 
 export const VISIT_LOG_PAGE_SIZE = 50;
+
+type Customer = { _id: string; name: string };
+// A guest buyer: the name they checked out with, and what to search orders for
+type GuestBuyer = { name: string; search: string };
+
+const asCustomer = (user: unknown): Customer | null =>
+  user && typeof user === 'object' && 'name' in user && '_id' in user
+    ? { _id: String(user._id), name: String(user.name) }
+    : null;
+
+// Who each browser belongs to, from the orders placed on it: a customer
+// account if any order was theirs (e.g. a guest order they later claimed),
+// otherwise the latest guest buyer's checkout details. Every visit from that
+// browser gets their name, including the ones before they ordered.
+export async function whoVisited(visitorIds: string[]) {
+  const people = new Map<string, { customer: Customer | null; guest: GuestBuyer | null }>();
+  if (visitorIds.length === 0) return people;
+
+  const orders = await Order.find({ visitorId: { $in: visitorIds } })
+    .select('visitorId user contact guest orderNumber createdAt')
+    .sort({ createdAt: -1 })
+    .populate('user', 'name')
+    .lean();
+
+  for (const order of orders) {
+    if (!order.visitorId) continue;
+    const entry = people.get(order.visitorId) ?? { customer: null, guest: null };
+    const customer = asCustomer(order.user);
+    if (customer) entry.customer ??= customer;
+    else if (!entry.guest) {
+      const details = { ...order.guest, ...order.contact };
+      entry.guest = {
+        name: (details.name || '').trim() || 'Guest buyer',
+        search: (details.email || details.phone || order.orderNumber || '').trim(),
+      };
+    }
+    people.set(order.visitorId, entry);
+  }
+  return people;
+}
 
 // The visits that started on one day, latest first
 export async function visitLog(day: string, page = 1) {
@@ -328,16 +408,27 @@ export async function visitLog(day: string, page = 1) {
       .lean(),
   ]);
 
+  // Visits made while signed out may still be from someone who has ordered
+  const unnamed = [...new Set(visits.filter((visit) => !asCustomer(visit.user)).map((visit) => visit.visitorId))];
+  const people = await whoVisited(unnamed);
+
   return {
     date: day,
     page,
     pageSize: VISIT_LOG_PAGE_SIZE,
     total,
-    visits: visits.map(({ visitorId, user, ...visit }) => ({
-      ...visit,
-      // A short label, so an admin can spot the same browser coming back
-      visitor: visitorId.replace(/-/g, '').slice(0, 6).toUpperCase(),
-      customer: user && typeof user === 'object' && 'name' in user ? { _id: String(user._id), name: String(user.name) } : null,
-    })),
+    visits: visits.map(({ visitorId, user, ...visit }) => {
+      const known = people.get(visitorId);
+      const customer = asCustomer(user) ?? known?.customer ?? null;
+      return {
+        ...visit,
+        // A short label, so an admin can spot the same browser coming back
+        visitor: visitorId.replace(/-/g, '').slice(0, 6).toUpperCase(),
+        customer,
+        // Whether the customer was signed in, or is known from an order placed on this browser
+        signedIn: !!asCustomer(user),
+        guest: customer ? null : (known?.guest ?? null),
+      };
+    }),
   };
 }

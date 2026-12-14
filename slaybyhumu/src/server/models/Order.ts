@@ -71,6 +71,9 @@ export interface IOrder {
   isGuest: boolean;
   // SHA-256 hash of the guest's order access token (raw token is never stored)
   accessTokenHash?: string;
+  // The random visitor ID of the browser the order was placed from, so the
+  // admin Visitors page can name a guest buyer's visits (see src/server/visits.ts)
+  visitorId?: string;
   // Orders placed since stock tracking began. Older orders never touch stock,
   // because the stock counts already reflect them.
   stockTracked?: boolean;
@@ -133,6 +136,7 @@ const orderSchema = new Schema<IOrder>(
     },
     isGuest: { type: Boolean, default: false },
     accessTokenHash: { type: String, select: false, index: true },
+    visitorId: { type: String, select: false, index: { sparse: true } },
     stockTracked: { type: Boolean, default: false },
     stockShortfall: { type: Boolean, default: false },
     paymentConfirmationPending: { type: Boolean },

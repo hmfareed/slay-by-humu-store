@@ -42,6 +42,16 @@ const visitorId = () => {
   return id;
 };
 
+// This browser's visitor ID, sent with an order so the admin Visitors page can
+// put the buyer's name to this browser's visits (guests included)
+export const getVisitorId = () => {
+  try {
+    return typeof window === 'undefined' ? undefined : visitorId();
+  } catch {
+    return undefined;
+  }
+};
+
 // The current visit (shared by every tab), or a new one if the last went idle
 const currentVisit = (): { id: string; isNew: boolean } => {
   const now = Date.now();

@@ -28,13 +28,19 @@ export interface VisitStats {
   deviceNames: { name: string; visits: number }[];
   sources: { source: string | null; visits: number }[];
   countries: { country: string | null; visits: number }[];
+  people: { customers: number; guests: number; anonymous: number };
   pages: { path: string; views: number }[];
 }
 
 export interface LoggedVisit {
   _id: string;
   visitor: string;
+  // A customer account: signed in during the visit, or known from an order
+  // placed on the same browser
   customer: { _id: string; name: string } | null;
+  signedIn: boolean;
+  // Someone who checked out as a guest on this browser
+  guest: { name: string; search: string } | null;
   returning: boolean;
   startedAt: string;
   lastSeenAt: string;
