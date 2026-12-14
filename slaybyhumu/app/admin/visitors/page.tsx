@@ -207,14 +207,15 @@ export default function AdminVisitorsPage() {
             rows={stats.countries.map((c) => ({ key: c.country ?? '-', label: countryName(c.country) ?? 'Unknown', value: c.visits }))}
           />
           <BreakdownCard
-            title="New and returning"
+            title="Who visited"
             total={totals.visits}
             rows={
               totals.visits
                 ? [
-                    { key: 'new', label: 'First visit', value: totals.visits - totals.returningVisits },
-                    { key: 'returning', label: 'Came back', value: totals.returningVisits },
-                  ]
+                    { key: 'customers', label: 'Customers with an account', value: stats.people.customers },
+                    { key: 'guests', label: 'Guest buyers', value: stats.people.guests },
+                    { key: 'anonymous', label: 'Not identified yet', value: stats.people.anonymous },
+                  ].filter((row) => row.value > 0)
                 : []
             }
           />
@@ -227,7 +228,9 @@ export default function AdminVisitorsPage() {
       <p className="flex items-start gap-2 text-[11px] text-zinc-400 dark:text-zinc-500 max-w-3xl">
         <ShieldCheck size={13} className="shrink-0 mt-0.5" />
         Visits are kept for 90 days. IP addresses aren&apos;t stored; locations are approximate. Your own visits while
-        signed in as an admin aren&apos;t counted. Some phones only report a general name such as &ldquo;Android phone&rdquo;.
+        signed in as an admin aren&apos;t counted. Every visitor is counted, signed in or not; once someone orders (as a
+        guest or with an account), their visits from that browser show their name. Some phones only report a general name such
+        as &ldquo;Android phone&rdquo;.
       </p>
     </div>
   );

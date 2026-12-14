@@ -11,6 +11,7 @@ import { computeDeliveryFee, findRegionRate, DEFAULT_CLOSED_MESSAGE } from '@/sr
 import { getStoreSettings } from '@/src/server/storeSettings';
 import { notifyAdmins } from '@/src/server/notifications';
 import { recordError } from '@/src/server/errorLog';
+import { isVisitId } from '@/src/server/visits';
 
 const createOrderLimiter = rateLimit({ name: 'order-create', windowMs: 15 * 60 * 1000, max: 20, message: 'Too many orders from this device. Please try again later.' });
 
@@ -103,6 +104,8 @@ export const POST = handler(async (req) => {
         contact,
         isGuest: !userId,
         accessTokenHash: rawAccessToken ? hashToken(rawAccessToken) : undefined,
+        // Links this browser's visits to the buyer on the admin Visitors page
+        ...(isVisitId(body.visitorId) ? { visitorId: body.visitorId } : {}),
         orderNumber: generateOrderNumber(),
         items: orderItems,
         subtotal,
@@ -149,6 +152,7 @@ export const POST = handler(async (req) => {
     // Never send the guest token's hash back
     const orderJson: Partial<IOrder> = order.toObject();
     delete orderJson.accessTokenHash;
+    delete orderJson.visitorId;
 
     return json(
       {

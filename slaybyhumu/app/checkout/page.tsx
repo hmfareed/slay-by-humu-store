@@ -19,6 +19,7 @@ import PriceDisplay from '@/components/PriceDisplay';
 import FreeDeliveryProgress from '@/components/FreeDeliveryProgress';
 import { saveGuestOrder } from '@/src/lib/guestOrders';
 import { trackInitiateCheckout } from '@/src/lib/analytics';
+import { getVisitorId } from '@/src/lib/visits';
 import { computeCouponDiscount, normalizeCouponCode, type CouponType } from '@/src/lib/coupons';
 import { Tag, X, Loader2 } from 'lucide-react';
 import CheckoutDetailsForm, { type CheckoutFormValues } from '@/components/CheckoutDetailsForm';
@@ -347,6 +348,7 @@ export default function CheckoutPage() {
             items: orderItemsPayload,
             ...(appliedCode ? { couponCode: appliedCode } : {}),
             ...profileOptions,
+            visitorId: getVisitorId(),
           }),
         });
 
