@@ -13,3 +13,4 @@ export * from './ErrorEvent';
 export * from './RestockAlert';
 export * from './Subscriber';
 export * from './Coupon';
+export * from './Visit';

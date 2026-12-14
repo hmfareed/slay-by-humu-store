@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // Update this date whenever the policy's content changes
-const LAST_UPDATED = '6 December 2026';
+const LAST_UPDATED = '14 December 2026';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -87,6 +87,12 @@ export default async function PrivacyPolicyPage() {
                 happen while you use it (which page and what went wrong, with no name, contact details or IP address) so we can fix
                 them.
               </li>
+              <li>
+                <strong>Visits:</strong> when you browse the site, we record which pages you open and when, your type of device (for
+                example &ldquo;Apple iPhone&rdquo;) with its operating system and browser, the site or app that sent you to us, and your
+                approximate city and country. Our hosting provider works out the location from your IP address; we don&apos;t store the
+                address itself. If you&apos;re signed in, the visit is linked to your account.
+              </li>
             </List>
           </Section>
 
@@ -98,10 +104,12 @@ export default async function PrivacyPolicyPage() {
               <li>To show your reviews to other shoppers.</li>
               <li>To keep the store and your account secure and to prevent fraud and abuse.</li>
               <li>To find and fix problems on the site.</li>
+              <li>To see how many people visit the store and which pages they use, so we can improve it.</li>
             </List>
             <p>
-              We don&apos;t sell your information, we don&apos;t show ads, and we don&apos;t use advertising or analytics trackers. We
-              don&apos;t send marketing messages unless you ask us to.
+              We don&apos;t sell your information, we don&apos;t show ads, and we don&apos;t use advertising trackers. Our visit records
+              are only seen by store staff and aren&apos;t shared with advertisers. We don&apos;t send marketing messages unless you ask us
+              to.
             </p>
           </Section>
 
@@ -123,13 +131,17 @@ export default async function PrivacyPolicyPage() {
           </Section>
 
           <Section title="5. Cookies and storage on your device">
-            <p>We use one cookie and some storage in your browser, all to make the site work. None of it is used for tracking or ads:</p>
+            <p>
+              We use one cookie and some storage in your browser. Apart from the visit code below, all of it is there to make the site
+              work. None of it is used for ads:
+            </p>
             <List>
               <li><strong>Sign-in cookie:</strong> keeps you signed in for up to 30 days. Page scripts can&apos;t read it.</li>
               <li><strong>Your account&apos;s name and email,</strong> so the site can show who is signed in straight away.</li>
               <li><strong>Guest orders:</strong> links to orders you placed as a guest on this device, so you can pay for and track them.</li>
               <li><strong>Preferences:</strong> recently viewed products, language, light or dark theme, and whether you dismissed the &ldquo;install app&rdquo; banner.</li>
               <li><strong>An offline page and the site&apos;s icons,</strong> so you see a proper message instead of an error when you&apos;re offline.</li>
+              <li><strong>Visit code:</strong> a random code and the time of your last page, so we can count the pages you open as one visit and tell a returning visitor from a new one. It contains nothing about you.</li>
             </List>
             <p>You can clear all of this from your browser&apos;s settings at any time. Signing out removes the sign-in cookie.</p>
           </Section>
@@ -140,6 +152,7 @@ export default async function PrivacyPolicyPage() {
               <li>Orders: for as long as we need them for accounting, tax and legal reasons, even if you delete your account.</li>
               <li>IP addresses used to block abuse: for up to one hour.</li>
               <li>Error reports: deleted 30 days after the error last happened.</li>
+              <li>Visit records: deleted 90 days after the visit.</li>
               <li>Messages on WhatsApp: in our WhatsApp chats until we delete them.</li>
             </List>
           </Section>
