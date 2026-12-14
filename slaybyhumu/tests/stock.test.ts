@@ -32,13 +32,13 @@ const placeOrderId = async (items: { product: string; quantity: number }[]) => {
 
 // Paystack confirms the payment through the verify call...
 const payViaVerify = (orderId: string) => {
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ status: true, data: { status: 'success', amount: 1_000_000, metadata: { orderId } } })));
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ status: true, data: { status: 'success', amount: 1_000_000, currency: 'GHS', metadata: { orderId } } })));
   return call(verify.GET, 'GET', 'x', { params: { reference: 'r' } });
 };
 
 // ...and through its webhook, often at the same moment
 const payViaWebhook = (orderId: string) => {
-  const rawBody = JSON.stringify({ event: 'charge.success', data: { amount: 1_000_000, metadata: { orderId } } });
+  const rawBody = JSON.stringify({ event: 'charge.success', data: { amount: 1_000_000, currency: 'GHS', metadata: { orderId } } });
   const signature = crypto.createHmac('sha512', 'sk_test_dummy').update(rawBody).digest('hex');
   return call(webhook.POST, 'POST', '/api/payments/webhook', { rawBody, headers: { 'x-paystack-signature': signature } });
 };
@@ -108,7 +108,7 @@ describe('taking stock when an order is paid', () => {
     const product = await makeProduct(10);
     const orderId = await placeOrderId([{ product, quantity: 3 }]);
 
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ status: true, data: { status: 'success', amount: 1_000_000, metadata: { orderId } } })));
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ status: true, data: { status: 'success', amount: 1_000_000, currency: 'GHS', metadata: { orderId } } })));
     await Promise.all([
       call(verify.GET, 'GET', 'x', { params: { reference: 'r' } }),
       call(verify.GET, 'GET', 'x', { params: { reference: 'r' } }),

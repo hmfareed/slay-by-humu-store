@@ -11,6 +11,13 @@ export const getPaystackSecret = () => (process.env.PAYSTACK_SECRET_KEY || '').t
 // Paystack Ghana charges 1.95% per transaction (no flat fee for GHS).
 export const PAYSTACK_RATE = 0.0195;
 
+// Every payment is taken in cedis
+export const PAYSTACK_CURRENCY = 'GHS';
+
+// What the customer pays for an order total. Paystack's fee is passed through,
+// so after Paystack deducts its 1.95% the store nets exactly the total.
+export const chargeFor = (productTotal: number) => parseFloat((productTotal / (1 - PAYSTACK_RATE)).toFixed(2));
+
 // Paystack needs an email for every transaction, but customers may check out
 // with only a phone number. Those payments use a unique address on the store's
 // own Vercel domain: only this project can use it, and it has no mail server,
@@ -50,18 +57,32 @@ export async function paystackRequest<T>(path: string, init: { method?: string; 
 const paymentConfirmedMessage = (amountInPesewas: number) =>
   `Your payment of ₵${(amountInPesewas / 100).toFixed(2)} was successful! Your order is now being processed.`;
 
-// Marks an order paid after Paystack confirmed a payment of `amountInPesewas`.
+// A payment as Paystack reported it: `amount` in pesewas, and its currency
+export interface PaystackPayment {
+  amount: unknown;
+  currency: unknown;
+}
+
+// Marks an order paid after Paystack confirmed a payment for it.
 // Shared by the verify route and the webhook so both apply the same rules.
-// Returns 'underpaid' when the amount doesn't cover what was charged.
+// Returns 'underpaid' or 'wrong-currency' when the payment doesn't cover the order.
 export async function markOrderPaid(
   order: HydratedDocument<IOrder>,
-  amountInPesewas: number,
-): Promise<'paid' | 'already-paid' | 'underpaid'> {
-  // Defense in depth: the amount actually paid must cover what we charged
-  if (order.chargedAmount && amountInPesewas < Math.round(order.chargedAmount * 100)) {
-    console.warn(
-      `⚠️ Underpayment for order ${order._id}: paid ${amountInPesewas}, expected ${Math.round(order.chargedAmount * 100)}`,
-    );
+  payment: PaystackPayment,
+): Promise<'paid' | 'already-paid' | 'underpaid' | 'wrong-currency'> {
+  // The order id comes from the transaction's metadata, which whoever starts a
+  // Paystack payment can set. So the payment itself must cover this order: in
+  // cedis, and for at least what this order is charged.
+  if (payment.currency !== PAYSTACK_CURRENCY) {
+    console.warn(`⚠️ Payment for order ${order._id} was in ${String(payment.currency)}, expected ${PAYSTACK_CURRENCY}`);
+    return 'wrong-currency';
+  }
+  // An order that never reached /initialize has no chargedAmount yet, so what
+  // it costs is worked out from its total instead of skipping the check.
+  const amountInPesewas = Number(payment.amount);
+  const expectedInPesewas = Math.round((order.chargedAmount || chargeFor(order.totalAmount)) * 100);
+  if (!Number.isFinite(amountInPesewas) || amountInPesewas < expectedInPesewas) {
+    console.warn(`⚠️ Underpayment for order ${order._id}: paid ${String(payment.amount)}, expected ${expectedInPesewas}`);
     return 'underpaid';
   }
 

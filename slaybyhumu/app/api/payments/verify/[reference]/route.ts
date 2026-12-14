@@ -13,10 +13,11 @@ export const GET = handler<{ reference: string }>(async (req, { reference }) => 
   if (limited) return limited;
 
   try {
-    const { status, metadata, amount } = await paystackRequest<{
+    const { status, metadata, amount, currency } = await paystackRequest<{
       status: string;
       metadata?: { orderId?: string };
       amount: number;
+      currency: string;
     }>(`/transaction/verify/${encodeURIComponent(reference)}`);
 
     if (status !== 'success') return fail(400, `Payment not successful. Status: ${status}`);
@@ -27,8 +28,9 @@ export const GET = handler<{ reference: string }>(async (req, { reference }) => 
     const order = await Order.findById(orderId);
     if (!order) return fail(404, 'Associated order not found');
 
-    const result = await markOrderPaid(order, amount);
+    const result = await markOrderPaid(order, { amount, currency });
     if (result === 'underpaid') return fail(400, 'Payment amount does not match order total');
+    if (result === 'wrong-currency') return fail(400, 'Payment currency does not match order');
 
     await order.populate('items.product', 'name');
     const receiptItems = (order.items || []).map((item) => {

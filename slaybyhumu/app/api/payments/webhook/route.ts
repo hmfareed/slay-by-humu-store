@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   }
 
   let event: unknown;
-  let data: { amount?: unknown; metadata?: { orderId?: unknown } } | undefined;
+  let data: { amount?: unknown; currency?: unknown; metadata?: { orderId?: unknown } } | undefined;
   try {
     ({ event, data } = JSON.parse(rawBody));
   } catch {
@@ -47,7 +47,9 @@ export async function POST(req: Request) {
 
     if (event === 'charge.success') {
       const order = await Order.findById(orderId);
-      if (order && (await markOrderPaid(order, Number(data?.amount))) === 'paid') {
+      // A payment that doesn't cover the order is logged and acknowledged:
+      // retrying the same event can't change the outcome
+      if (order && (await markOrderPaid(order, { amount: data?.amount, currency: data?.currency })) === 'paid') {
         console.log(`✅ Order ${orderId} marked as paid via webhook`);
       }
     }

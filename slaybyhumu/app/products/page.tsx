@@ -69,9 +69,12 @@ function ProductsContent() {
   if (sort) params.append('sort', sort);
   const query = params.toString();
 
-  // Loading whenever the current filters haven't finished fetching yet
+  // Loading whenever the current filters haven't finished fetching yet. Only the
+  // first load replaces the page with a spinner: later loads keep the filters
+  // mounted, so typing a price doesn't lose focus after each keystroke.
   const [loadedQuery, setLoadedQuery] = useState<string | null>(null);
   const loading = loadedQuery !== query;
+  const firstLoad = loadedQuery === null;
 
   useEffect(() => {
     let ignore = false; // a newer filter set replaced this request
@@ -81,7 +84,9 @@ function ProductsContent() {
         return res.json();
       })
       .then((data: Product[]) => {
-        if (!ignore) setProducts(data);
+        if (ignore) return;
+        setProducts(data);
+        setError('');
       })
       .catch((err) => {
         if (!ignore) setError(err instanceof Error ? err.message : '');
@@ -94,7 +99,7 @@ function ProductsContent() {
     };
   }, [query]);
 
-  if (loading) {
+  if (firstLoad) {
     return (
       <div className="min-h-screen bg-brand-bg flex items-center justify-center">
         <div className="w-8 h-8 border-2 border-brand-text/10 border-t-brand-accent rounded-full animate-spin" />
@@ -171,8 +176,10 @@ function ProductsContent() {
           </div>
           
           <div className="flex items-center gap-4 w-full md:w-auto">
-            <button 
+            <button
               onClick={() => setShowFilters(!showFilters)}
+              aria-expanded={showFilters}
+              aria-controls="product-filters"
               className="flex items-center gap-2 px-4 py-2 bg-brand-panel border border-brand-text/10 rounded-full text-sm font-medium hover:bg-brand-text/5 transition-colors"
             >
               <Filter className="w-4 h-4" /> Filters
@@ -192,7 +199,7 @@ function ProductsContent() {
         <div className="flex flex-col lg:flex-row gap-8">
           {/* Sidebar Filter Menu */}
           {showFilters && (
-            <aside className="flex-shrink-0 lg:sticky top-32 h-fit hidden lg:block w-[280px]">
+            <aside id="product-filters" className="flex-shrink-0 lg:sticky lg:top-32 h-fit w-full lg:w-[280px]">
               <div className="bg-brand-panel border border-brand-text/5 rounded-3xl p-6 space-y-8">
                 <div>
                   <h3 className="text-sm font-bold tracking-widest uppercase mb-4 text-brand-muted">Categories</h3>
@@ -217,16 +224,20 @@ function ProductsContent() {
                   <h3 className="text-sm font-bold tracking-widest uppercase mb-4 text-brand-muted">Price Range</h3>
                   <div className="flex items-center gap-2">
                     <input 
-                      type="number" 
-                      placeholder="Min" 
+                      type="number"
+                      inputMode="decimal"
+                      aria-label="Minimum price"
+                      placeholder="Min"
                       value={minPrice}
                       onChange={e => setMinPrice(e.target.value)}
                       className="w-full bg-brand-bg border border-brand-text/10 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-brand-accent"
                     />
                     <span>-</span>
                     <input 
-                      type="number" 
-                      placeholder="Max" 
+                      type="number"
+                      inputMode="decimal"
+                      aria-label="Maximum price"
+                      placeholder="Max"
                       value={maxPrice}
                       onChange={e => setMaxPrice(e.target.value)}
                       className="w-full bg-brand-bg border border-brand-text/10 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-brand-accent"
@@ -252,7 +263,10 @@ function ProductsContent() {
           )}
 
           {/* Product Grid */}
-          <div className="flex-1">
+          <div
+            className={`flex-1 transition-opacity ${loading ? 'opacity-50 pointer-events-none' : ''}`}
+            aria-busy={loading}
+          >
             {products.length === 0 && !loading ? (
               <div className="py-20 text-center border border-brand-text/5 rounded-3xl bg-brand-panel">
                 <p className="text-brand-muted font-sans">No products found matching your criteria.</p>

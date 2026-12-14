@@ -510,11 +510,11 @@ describe('payments', () => {
     const orderId = (await call(orders.POST, 'POST', '/api/orders', { token: owner.token, body: { shippingAddress: ship } })).data.order._id;
     await Order.updateOne({ _id: orderId }, { chargedAmount: 305.97 });
 
-    stubPaystack({ status: 'success', amount: 30000, metadata: { orderId } });
+    stubPaystack({ status: 'success', amount: 30000, currency: 'GHS', metadata: { orderId } });
     const under = await call(verify.GET, 'GET', 'x', { params: { reference: 'r' } });
     expect(under.status).toBe(400);
 
-    stubPaystack({ status: 'success', amount: 30597, metadata: { orderId } });
+    stubPaystack({ status: 'success', amount: 30597, currency: 'GHS', metadata: { orderId } });
     const ok = await call(verify.GET, 'GET', 'x', { params: { reference: 'r' } });
     expect(ok.status).toBe(200);
     expect(ok.data.order).toMatchObject({ paymentStatus: 'paid', status: 'processing' });
@@ -548,9 +548,42 @@ describe('payments', () => {
     const placed = await placeGuestOrder([{ product: bob, quantity: 1 }]);
     const orderId = placed.data.order._id;
     await Order.updateOne({ _id: orderId }, { status: 'cancelled' });
-    stubPaystack({ status: 'success', amount: 30000, metadata: { orderId } });
+    stubPaystack({ status: 'success', amount: 30597, currency: 'GHS', metadata: { orderId } });
     const res = await call(verify.GET, 'GET', 'x', { params: { reference: 'r' } });
     expect(res.data.order).toMatchObject({ paymentStatus: 'paid', status: 'cancelled' });
+  });
+
+  // Whoever starts a Paystack payment chooses its metadata, so a payment can
+  // name any order. It only counts if it covers that order.
+  it('refuses a cheap payment naming an order that never reached checkout', async () => {
+    const placed = await placeGuestOrder([{ product: bob, quantity: 1 }]);
+    const orderId = placed.data.order._id;
+    expect((await Order.findById(orderId))?.chargedAmount).toBe(0);
+
+    stubPaystack({ status: 'success', amount: 100, currency: 'GHS', metadata: { orderId } });
+    const cheap = await call(verify.GET, 'GET', 'x', { params: { reference: 'r' } });
+    expect(cheap.status).toBe(400);
+    expect(cheap.data.message).toBe('Payment amount does not match order total');
+    expect((await Order.findById(orderId))?.paymentStatus).toBe('unpaid');
+
+    // The order total without Paystack's fee isn't enough either
+    stubPaystack({ status: 'success', amount: 30000, currency: 'GHS', metadata: { orderId } });
+    expect((await call(verify.GET, 'GET', 'x', { params: { reference: 'r' } })).status).toBe(400);
+    expect((await Order.findById(orderId))?.paymentStatus).toBe('unpaid');
+  });
+
+  it('refuses a payment in another currency or with no amount', async () => {
+    const placed = await placeGuestOrder([{ product: bob, quantity: 1 }]);
+    const orderId = placed.data.order._id;
+
+    stubPaystack({ status: 'success', amount: 30597, currency: 'NGN', metadata: { orderId } });
+    const naira = await call(verify.GET, 'GET', 'x', { params: { reference: 'r' } });
+    expect(naira.status).toBe(400);
+    expect(naira.data.message).toBe('Payment currency does not match order');
+
+    stubPaystack({ status: 'success', currency: 'GHS', metadata: { orderId } });
+    expect((await call(verify.GET, 'GET', 'x', { params: { reference: 'r' } })).status).toBe(400);
+    expect((await Order.findById(orderId))?.paymentStatus).toBe('unpaid');
   });
 });
 
@@ -572,11 +605,21 @@ describe('Paystack webhook', () => {
     const placed = await placeGuestOrder([{ product: bob, quantity: 1 }]);
     const orderId = placed.data.order._id;
 
-    expect((await send({ event: 'charge.success', data: { amount: 30000, metadata: { orderId } } })).status).toBe(200);
+    expect((await send({ event: 'charge.success', data: { amount: 30597, currency: 'GHS', metadata: { orderId } } })).status).toBe(200);
     expect(await Order.findById(orderId)).toMatchObject({ paymentStatus: 'paid', status: 'processing' });
 
     await send({ event: 'refund.processed', data: { metadata: { orderId } } });
     expect((await Order.findById(orderId))?.paymentStatus).toBe('refunded');
+  });
+
+  it('acknowledges, but does not apply, a payment that does not cover the order', async () => {
+    const placed = await placeGuestOrder([{ product: bob, quantity: 1 }]);
+    const orderId = placed.data.order._id;
+
+    expect((await send({ event: 'charge.success', data: { amount: 100, currency: 'GHS', metadata: { orderId } } })).status).toBe(200);
+    expect((await send({ event: 'charge.success', data: { amount: 30597, currency: 'NGN', metadata: { orderId } } })).status).toBe(200);
+    expect((await send({ event: 'charge.success', data: { currency: 'GHS', metadata: { orderId } } })).status).toBe(200);
+    expect(await Order.findById(orderId)).toMatchObject({ paymentStatus: 'unpaid', status: 'pending' });
   });
 
   it('acknowledges events it cannot use', async () => {
@@ -618,7 +661,7 @@ describe('Paystack webhook', () => {
     const orderId = placed.data.order._id;
     const stockBefore = (await Product.findById(bob))!.stock;
     const confirmations = () => Notification.countDocuments({ user: user._id, title: 'Payment Confirmed ✅' });
-    const charge = { event: 'charge.success', data: { amount: 61200, metadata: { orderId } } };
+    const charge = { event: 'charge.success', data: { amount: 61200, currency: 'GHS', metadata: { orderId } } };
 
     // The database fails while taking stock, after the order was marked paid
     const spy = vi.spyOn(Product, 'updateOne').mockRejectedValueOnce(new Error('database unavailable'));
@@ -638,7 +681,7 @@ describe('Paystack webhook', () => {
 
     // Later retries and the verify call repeat nothing
     expect((await send(charge)).status).toBe(200);
-    stubPaystack({ status: 'success', amount: 61200, metadata: { orderId } });
+    stubPaystack({ status: 'success', amount: 61200, currency: 'GHS', metadata: { orderId } });
     expect((await call(verify.GET, 'GET', 'x', { params: { reference: 'r' } })).status).toBe(200);
     expect((await Product.findById(bob))!.stock).toBe(stockBefore - 2);
     expect(await confirmations()).toBe(1);

@@ -111,8 +111,8 @@ describe('Resend transactional emails & self-service password reset', () => {
       stockTracked: true,
     });
 
-    const first = await markOrderPaid(guestOrder, 127486);
-    const second = await markOrderPaid(guestOrder, 127486);
+    const first = await markOrderPaid(guestOrder, { amount: 127486, currency: 'GHS' });
+    const second = await markOrderPaid(guestOrder, { amount: 127486, currency: 'GHS' });
     expect(first).toBe('paid');
     expect(second).toBe('already-paid');
 
@@ -143,7 +143,7 @@ describe('Resend transactional emails & self-service password reset', () => {
       stockTracked: true,
     });
 
-    expect(await markOrderPaid(phoneOnlyOrder, 122387)).toBe('paid');
+    expect(await markOrderPaid(phoneOnlyOrder, { amount: 122387, currency: 'GHS' })).toBe('paid');
     expect(sentEmails.map((e) => e.to)).toEqual([['owner@slaybyhumu.store']]);
   });
 

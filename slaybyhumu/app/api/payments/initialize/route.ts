@@ -4,7 +4,13 @@ import { optionalUser } from '@/src/server/auth';
 import { Order, User } from '@/src/server/models';
 import { tokenMatches } from '@/src/server/orderAccess';
 import { recordError } from '@/src/server/errorLog';
-import { PAYSTACK_RATE, PaystackError, paystackRequest, placeholderPayerEmail } from '@/src/server/paystack';
+import {
+  PAYSTACK_CURRENCY,
+  PaystackError,
+  chargeFor,
+  paystackRequest,
+  placeholderPayerEmail,
+} from '@/src/server/paystack';
 
 const paymentLimiter = rateLimit({ name: 'payment', windowMs: 15 * 60 * 1000, max: 30, message: 'Too many payment attempts. Please try again later.' });
 
@@ -45,7 +51,7 @@ export const POST = handler(async (req) => {
     // gross amount: chargedAmount = productTotal / (1 - 0.0195). After Paystack
     // deducts its 1.95%, the merchant receives exactly productTotal.
     const productTotal = order.totalAmount;
-    const chargedAmount = parseFloat((productTotal / (1 - PAYSTACK_RATE)).toFixed(2));
+    const chargedAmount = chargeFor(productTotal);
     const processingFee = parseFloat((chargedAmount - productTotal).toFixed(2));
 
     // Paystack wants the amount in the smallest currency unit (pesewas for GHS)
@@ -80,7 +86,7 @@ export const POST = handler(async (req) => {
       body: {
         email: payerEmail,
         amount: amountInPesewas,
-        currency: 'GHS',
+        currency: PAYSTACK_CURRENCY,
         reference: `SBH-${orderId}-${Date.now()}`,
         metadata: {
           orderId: String(orderId),
