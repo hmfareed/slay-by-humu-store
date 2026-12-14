@@ -16,7 +16,8 @@ import {
   Star,
   Tag,
   ExternalLink,
-  Store
+  Store,
+  Activity
 } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
 import AdminSearchBar from '@/components/admin/AdminSearchBar';
@@ -30,6 +31,7 @@ const sidebarLinks = [
   { name: 'Orders', href: '/admin/orders', icon: ShoppingCart },
   { name: 'Promo Codes', href: '/admin/coupons', icon: Tag },
   { name: 'Customers', href: '/admin/customers', icon: Users },
+  { name: 'Visitors', href: '/admin/visitors', icon: Activity },
   { name: 'Reviews', href: '/admin/reviews', icon: Star },
   { name: 'Settings', href: '/admin/settings', icon: Settings },
 ];

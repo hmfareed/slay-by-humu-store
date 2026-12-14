@@ -13,6 +13,7 @@ import { NotificationProvider } from "@/src/context/NotificationContext";
 import { AuthProvider } from "@/src/context/AuthContext";
 import { PasswordChangeGuard } from "@/components/PasswordChangeGuard";
 import { ErrorReporter } from "@/components/ErrorReporter";
+import { VisitTracker } from "@/components/VisitTracker";
 import { LanguageProvider } from "@/src/context/LanguageContext";
 import Toaster from "@/components/Toaster";
 import CartFlyAnimation from "@/components/CartFlyAnimation";
@@ -84,6 +85,7 @@ export default async function RootLayout({
             <NotificationProvider>
               <PWARegistration />
               <ErrorReporter />
+              <VisitTracker />
               <AuthProvider>
                 <LanguageProvider>
                   <SmoothScroll>
